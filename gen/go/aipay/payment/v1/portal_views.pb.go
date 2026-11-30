@@ -258,8 +258,14 @@ type ChannelAccountView struct {
 	SellerOnlineVersion uint64 `protobuf:"varint,10,opt,name=seller_online_version,json=sellerOnlineVersion,proto3" json:"seller_online_version,omitempty"`
 	// UTC time of the last seller switch. Absent if the seller has never switched.
 	SellerOnlineChangedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=seller_online_changed_at,json=sellerOnlineChangedAt,proto3" json:"seller_online_changed_at,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// Required in every v0.31 view. The callback key is immutable.
+	// Payment's database generates it at account insertion using a cryptographic random source.
+	// Payment's migration assigns keys to accounts created before v0.31.
+	// The key is visible in public callback URLs and grants no authorization.
+	// No request, configuration or approval material can assign it.
+	CallbackKey   string `protobuf:"bytes,12,opt,name=callback_key,json=callbackKey,proto3" json:"callback_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ChannelAccountView) Reset() {
@@ -367,6 +373,13 @@ func (x *ChannelAccountView) GetSellerOnlineChangedAt() *timestamppb.Timestamp {
 		return x.SellerOnlineChangedAt
 	}
 	return nil
+}
+
+func (x *ChannelAccountView) GetCallbackKey() string {
+	if x != nil {
+		return x.CallbackKey
+	}
+	return ""
 }
 
 // revision_id is the immutable proposal/execution approval ID; the change
@@ -1925,7 +1938,7 @@ var File_aipay_payment_v1_portal_views_proto protoreflect.FileDescriptor
 
 const file_aipay_payment_v1_portal_views_proto_rawDesc = "" +
 	"\n" +
-	"#aipay/payment/v1/portal_views.proto\x12\x10aipay.payment.v1\x1a aipay/approval/v1/approval.proto\x1a\x1baipay/common/v1/money.proto\x1a\x1baipay/ledger/v1/trade.proto\x1a%aipay/payment/v1/admin_approval.proto\x1a&aipay/payment/v1/dispute_service.proto\x1a$aipay/payment/v1/order_service.proto\x1a%aipay/payment/v1/refund_service.proto\x1a$aipay/payment/v1/seller_refund.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8f\x05\n" +
+	"#aipay/payment/v1/portal_views.proto\x12\x10aipay.payment.v1\x1a aipay/approval/v1/approval.proto\x1a\x1baipay/common/v1/money.proto\x1a\x1baipay/ledger/v1/trade.proto\x1a%aipay/payment/v1/admin_approval.proto\x1a&aipay/payment/v1/dispute_service.proto\x1a$aipay/payment/v1/order_service.proto\x1a%aipay/payment/v1/refund_service.proto\x1a$aipay/payment/v1/seller_refund.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb2\x05\n" +
 	"\x12ChannelAccountView\x12S\n" +
 	"\rconfiguration\x18\x01 \x01(\v2-.aipay.payment.v1.ChannelAccountConfigurationR\rconfiguration\x12'\n" +
 	"\x0fcontrol_version\x18\x02 \x01(\x04R\x0econtrolVersion\x12*\n" +
@@ -1941,7 +1954,8 @@ const file_aipay_payment_v1_portal_views_proto_rawDesc = "" +
 	"\rseller_online\x18\t \x01(\bH\x00R\fsellerOnline\x88\x01\x01\x122\n" +
 	"\x15seller_online_version\x18\n" +
 	" \x01(\x04R\x13sellerOnlineVersion\x12S\n" +
-	"\x18seller_online_changed_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x15sellerOnlineChangedAtB\x10\n" +
+	"\x18seller_online_changed_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x15sellerOnlineChangedAt\x12!\n" +
+	"\fcallback_key\x18\f \x01(\tR\vcallbackKeyB\x10\n" +
 	"\x0e_seller_online\"\x82\x03\n" +
 	"\x11PaymentMethodView\x12\x1f\n" +
 	"\vrevision_id\x18\x01 \x01(\tR\n" +

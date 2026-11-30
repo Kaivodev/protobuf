@@ -56,6 +56,13 @@ The `testvectors` package publishes JSON test vectors for canonical journal enco
 
 IAM already implements assertion issuance for Telegram and EPay, among others. The available login sources, key custody and revocation capabilities depend on what IAM has delivered. The protocol alone does not establish that the platform management path is connected. EPay assertions must bind to the current request and the operation being authorized. They must never serve as reusable bearer credentials. Resource services must use the `allowed` decision together with the returned data scope constraints and check the object's actual ownership and business state.
 
+## v0.31.0 per-channel callback addresses (A159, unreleased)
+
+- New orders use `/callback/c/{callback_key}`. Payment assigns immutable callback keys at insertion and backfills existing accounts. Backend uses the resolved account ID for logs and budgets. The legacy `/callback/{channel_code}` stays with the account whose first plugin-bound configuration has the oldest version ID, even after disablement.
+- Backend forwards `content-type` and the headers listed in the resolved account's callback policy. ABI v3 packages leave the list empty, so backend forwards only `content-type` and `x-signature`.
+- For an enable or rollback, approvers see the previous and replacement credential reference, digest and configuration. Two-person approval applies the replacement with the binding. Omitting it preserves existing digests. Orders keep their granted plugin and configuration.
+- Backend must accept `/callback/c/{callback_key}` before payment switches its callback template. An older backend or payment that does not recognize the new fields continues to work with the channel-code address.
+
 ## v0.30.0 multiple Telegram bots per role (A156, unreleased)
 
 - Backend identifies the receiving bot through its webhook route. Bots serving the same role share a binding and session. Each bot tracks its own updates and group challenges. Each group binding stays with one bot for that role.

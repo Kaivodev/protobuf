@@ -158,6 +158,14 @@ message PluginEnableChange {
   // v0.9.0: approved plugin-wide fence. Absent preserves old canonical bytes;
   // present appends u8(1) || u64(value); required after any emergency disable.
   optional uint64 expected_plugin_control_version = 7;
+  // Absence keeps the current configuration and adds no canonical bytes.
+  // Earlier approval materials retain their digests.
+  // When present, append u8(1) after field 7, then encode previous followed by replacement.
+  // Encode fields 1 through 3 of each as str(credentials_ref) || B(credentials_sha256) || B(config_json).
+  // For a replacement, payment verifies the channel's existing seller_review_sha256
+  // against the current seller review at submission and at the second approval.
+  // Each order retains the configuration and plugin from its dispatch grant.
+  optional PluginEnableConfigurationChange configuration_change = 8;
 }
 
 // A correction of an original fact, never arbitrary lines/accounts/amounts.
@@ -425,4 +433,27 @@ message AmountMismatchRecoveryMaterial {
   optional uint32 reverify_attempt = 13;
   // Required, 1-1000 characters.
   string reason = 14;
+}
+
+// These fields follow the rules in ChannelAccountConfiguration.
+// All three replacement fields are required.
+// Validate the replacement against the new plugin's manifest.
+message PluginEnableConfiguration {
+  // Immutable credential reference registered for this channel account and channel code.
+  string credentials_ref = 1;
+  // The 32-byte digest must match that credential registration.
+  // In previous, leave it empty if the stored version has no digest.
+  bytes credentials_sha256 = 2;
+  // Exact normalized nonsecret JSON bytes.
+  bytes config_json = 3;
+}
+
+// Show both configurations to approvers. The approval guard checks both.
+message PluginEnableConfigurationChange {
+  // Required. Payment loads the configuration at expected_control_version.
+  // The enable request cannot supply this snapshot.
+  PluginEnableConfiguration previous = 1;
+  // Required. Apply the requested replacement atomically with the plugin binding.
+  // Every other channel configuration field keeps its current value.
+  PluginEnableConfiguration replacement = 2;
 }

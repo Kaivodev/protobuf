@@ -1085,8 +1085,16 @@ type PluginEnableChange struct {
 	// v0.9.0: approved plugin-wide fence. Absent preserves old canonical bytes;
 	// present appends u8(1) || u64(value); required after any emergency disable.
 	ExpectedPluginControlVersion *uint64 `protobuf:"varint,7,opt,name=expected_plugin_control_version,json=expectedPluginControlVersion,proto3,oneof" json:"expected_plugin_control_version,omitempty"`
-	unknownFields                protoimpl.UnknownFields
-	sizeCache                    protoimpl.SizeCache
+	// Absence keeps the current configuration and adds no canonical bytes.
+	// Earlier approval materials retain their digests.
+	// When present, append u8(1) after field 7, then encode previous followed by replacement.
+	// Encode fields 1 through 3 of each as str(credentials_ref) || B(credentials_sha256) || B(config_json).
+	// For a replacement, payment verifies the channel's existing seller_review_sha256
+	// against the current seller review at submission and at the second approval.
+	// Each order retains the configuration and plugin from its dispatch grant.
+	ConfigurationChange *PluginEnableConfigurationChange `protobuf:"bytes,8,opt,name=configuration_change,json=configurationChange,proto3,oneof" json:"configuration_change,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *PluginEnableChange) Reset() {
@@ -1166,6 +1174,13 @@ func (x *PluginEnableChange) GetExpectedPluginControlVersion() uint64 {
 		return *x.ExpectedPluginControlVersion
 	}
 	return 0
+}
+
+func (x *PluginEnableChange) GetConfigurationChange() *PluginEnableConfigurationChange {
+	if x != nil {
+		return x.ConfigurationChange
+	}
+	return nil
 }
 
 // A correction of an original fact, never arbitrary lines/accounts/amounts.
@@ -2613,6 +2628,130 @@ func (x *AmountMismatchRecoveryMaterial) GetReason() string {
 	return ""
 }
 
+// These fields follow the rules in ChannelAccountConfiguration.
+// All three replacement fields are required.
+// Validate the replacement against the new plugin's manifest.
+type PluginEnableConfiguration struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Immutable credential reference registered for this channel account and channel code.
+	CredentialsRef string `protobuf:"bytes,1,opt,name=credentials_ref,json=credentialsRef,proto3" json:"credentials_ref,omitempty"`
+	// The 32-byte digest must match that credential registration.
+	// In previous, leave it empty if the stored version has no digest.
+	CredentialsSha256 []byte `protobuf:"bytes,2,opt,name=credentials_sha256,json=credentialsSha256,proto3" json:"credentials_sha256,omitempty"`
+	// Exact normalized nonsecret JSON bytes.
+	ConfigJson    []byte `protobuf:"bytes,3,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PluginEnableConfiguration) Reset() {
+	*x = PluginEnableConfiguration{}
+	mi := &file_aipay_payment_v1_admin_approval_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginEnableConfiguration) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginEnableConfiguration) ProtoMessage() {}
+
+func (x *PluginEnableConfiguration) ProtoReflect() protoreflect.Message {
+	mi := &file_aipay_payment_v1_admin_approval_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginEnableConfiguration.ProtoReflect.Descriptor instead.
+func (*PluginEnableConfiguration) Descriptor() ([]byte, []int) {
+	return file_aipay_payment_v1_admin_approval_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *PluginEnableConfiguration) GetCredentialsRef() string {
+	if x != nil {
+		return x.CredentialsRef
+	}
+	return ""
+}
+
+func (x *PluginEnableConfiguration) GetCredentialsSha256() []byte {
+	if x != nil {
+		return x.CredentialsSha256
+	}
+	return nil
+}
+
+func (x *PluginEnableConfiguration) GetConfigJson() []byte {
+	if x != nil {
+		return x.ConfigJson
+	}
+	return nil
+}
+
+// Show both configurations to approvers. The approval guard checks both.
+type PluginEnableConfigurationChange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required. Payment loads the configuration at expected_control_version.
+	// The enable request cannot supply this snapshot.
+	Previous *PluginEnableConfiguration `protobuf:"bytes,1,opt,name=previous,proto3" json:"previous,omitempty"`
+	// Required. Apply the requested replacement atomically with the plugin binding.
+	// Every other channel configuration field keeps its current value.
+	Replacement   *PluginEnableConfiguration `protobuf:"bytes,2,opt,name=replacement,proto3" json:"replacement,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PluginEnableConfigurationChange) Reset() {
+	*x = PluginEnableConfigurationChange{}
+	mi := &file_aipay_payment_v1_admin_approval_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginEnableConfigurationChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginEnableConfigurationChange) ProtoMessage() {}
+
+func (x *PluginEnableConfigurationChange) ProtoReflect() protoreflect.Message {
+	mi := &file_aipay_payment_v1_admin_approval_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginEnableConfigurationChange.ProtoReflect.Descriptor instead.
+func (*PluginEnableConfigurationChange) Descriptor() ([]byte, []int) {
+	return file_aipay_payment_v1_admin_approval_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *PluginEnableConfigurationChange) GetPrevious() *PluginEnableConfiguration {
+	if x != nil {
+		return x.Previous
+	}
+	return nil
+}
+
+func (x *PluginEnableConfigurationChange) GetReplacement() *PluginEnableConfiguration {
+	if x != nil {
+		return x.Replacement
+	}
+	return nil
+}
+
 var File_aipay_payment_v1_admin_approval_proto protoreflect.FileDescriptor
 
 const file_aipay_payment_v1_admin_approval_proto_rawDesc = "" +
@@ -2684,7 +2823,7 @@ const file_aipay_payment_v1_admin_approval_proto_rawDesc = "" +
 	"\x18regression_report_sha256\x18\x06 \x01(\fR\x16regressionReportSha256\x12\x1f\n" +
 	"\vplugin_wasm\x18\a \x01(\fR\n" +
 	"pluginWasm\x12'\n" +
-	"\x0ffixtures_sha256\x18\b \x01(\fR\x0efixturesSha256\"\xc4\x03\n" +
+	"\x0ffixtures_sha256\x18\b \x01(\fR\x0efixturesSha256\"\xc8\x04\n" +
 	"\x12PluginEnableChange\x12,\n" +
 	"\x12channel_account_id\x18\x01 \x01(\tR\x10channelAccountId\x128\n" +
 	"\x18expected_control_version\x18\x02 \x01(\x04R\x16expectedControlVersion\x12*\n" +
@@ -2692,8 +2831,10 @@ const file_aipay_payment_v1_admin_approval_proto_rawDesc = "" +
 	"\x0epackage_sha256\x18\x04 \x01(\fR\rpackageSha256\x12E\n" +
 	"\x1fpublication_approval_request_id\x18\x05 \x01(\tR\x1cpublicationApprovalRequestId\x12<\n" +
 	"\x1apublication_request_digest\x18\x06 \x01(\fR\x18publicationRequestDigest\x12J\n" +
-	"\x1fexpected_plugin_control_version\x18\a \x01(\x04H\x00R\x1cexpectedPluginControlVersion\x88\x01\x01B\"\n" +
-	" _expected_plugin_control_version\"\xa3\x02\n" +
+	"\x1fexpected_plugin_control_version\x18\a \x01(\x04H\x00R\x1cexpectedPluginControlVersion\x88\x01\x01\x12i\n" +
+	"\x14configuration_change\x18\b \x01(\v21.aipay.payment.v1.PluginEnableConfigurationChangeH\x01R\x13configurationChange\x88\x01\x01B\"\n" +
+	" _expected_plugin_control_versionB\x17\n" +
+	"\x15_configuration_change\"\xa3\x02\n" +
 	"\x10ReversalMaterial\x124\n" +
 	"\x05trade\x18\x01 \x01(\v2\x1e.aipay.common.v1.TradeSnapshotR\x05trade\x122\n" +
 	"\x15escrow_reservation_id\x18\x02 \x01(\tR\x13escrowReservationId\x128\n" +
@@ -2841,7 +2982,15 @@ const file_aipay_payment_v1_admin_approval_proto_rawDesc = "" +
 	"\x0e_refund_amountB\f\n" +
 	"\n" +
 	"_refund_idB\x13\n" +
-	"\x11_reverify_attempt*\xd1\x01\n" +
+	"\x11_reverify_attempt\"\x94\x01\n" +
+	"\x19PluginEnableConfiguration\x12'\n" +
+	"\x0fcredentials_ref\x18\x01 \x01(\tR\x0ecredentialsRef\x12-\n" +
+	"\x12credentials_sha256\x18\x02 \x01(\fR\x11credentialsSha256\x12\x1f\n" +
+	"\vconfig_json\x18\x03 \x01(\fR\n" +
+	"configJson\"\xb9\x01\n" +
+	"\x1fPluginEnableConfigurationChange\x12G\n" +
+	"\bprevious\x18\x01 \x01(\v2+.aipay.payment.v1.PluginEnableConfigurationR\bprevious\x12M\n" +
+	"\vreplacement\x18\x02 \x01(\v2+.aipay.payment.v1.PluginEnableConfigurationR\vreplacement*\xd1\x01\n" +
 	"\x14DisputeRulingOutcome\x12&\n" +
 	"\"DISPUTE_RULING_OUTCOME_UNSPECIFIED\x10\x00\x128\n" +
 	"4DISPUTE_RULING_OUTCOME_RELEASE_TO_ORIGINAL_RECIPIENT\x10\x01\x124\n" +
@@ -2887,100 +3036,105 @@ func file_aipay_payment_v1_admin_approval_proto_rawDescGZIP() []byte {
 }
 
 var file_aipay_payment_v1_admin_approval_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_aipay_payment_v1_admin_approval_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_aipay_payment_v1_admin_approval_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_aipay_payment_v1_admin_approval_proto_goTypes = []any{
-	(DisputeRulingOutcome)(0),              // 0: aipay.payment.v1.DisputeRulingOutcome
-	(RiskExtensionOrigin)(0),               // 1: aipay.payment.v1.RiskExtensionOrigin
-	(RiskExtensionReason)(0),               // 2: aipay.payment.v1.RiskExtensionReason
-	(AmountMismatchSource)(0),              // 3: aipay.payment.v1.AmountMismatchSource
-	(AmountMismatchKind)(0),                // 4: aipay.payment.v1.AmountMismatchKind
-	(AmountMismatchOutcome)(0),             // 5: aipay.payment.v1.AmountMismatchOutcome
-	(*ChannelAccountConfiguration)(nil),    // 6: aipay.payment.v1.ChannelAccountConfiguration
-	(*ChannelAccountChange)(nil),           // 7: aipay.payment.v1.ChannelAccountChange
-	(*PaymentMethodChange)(nil),            // 8: aipay.payment.v1.PaymentMethodChange
-	(*RiskPolicyChange)(nil),               // 9: aipay.payment.v1.RiskPolicyChange
-	(*PricingDraft)(nil),                   // 10: aipay.payment.v1.PricingDraft
-	(*PricingVersionChange)(nil),           // 11: aipay.payment.v1.PricingVersionChange
-	(*PluginFixture)(nil),                  // 12: aipay.payment.v1.PluginFixture
-	(*PluginVersionMaterial)(nil),          // 13: aipay.payment.v1.PluginVersionMaterial
-	(*PluginEnableChange)(nil),             // 14: aipay.payment.v1.PluginEnableChange
-	(*ReversalMaterial)(nil),               // 15: aipay.payment.v1.ReversalMaterial
-	(*DisputeEvidence)(nil),                // 16: aipay.payment.v1.DisputeEvidence
-	(*DisputeRulingMaterial)(nil),          // 17: aipay.payment.v1.DisputeRulingMaterial
-	(*SellerRefundSubject)(nil),            // 18: aipay.payment.v1.SellerRefundSubject
-	(*SellerRefundReviewMaterial)(nil),     // 19: aipay.payment.v1.SellerRefundReviewMaterial
-	(*SellerRefundFailureMaterial)(nil),    // 20: aipay.payment.v1.SellerRefundFailureMaterial
-	(*OrderForcedCloseMaterial)(nil),       // 21: aipay.payment.v1.OrderForcedCloseMaterial
-	(*PaymentApprovalMaterial)(nil),        // 22: aipay.payment.v1.PaymentApprovalMaterial
-	(*PaymentApproval)(nil),                // 23: aipay.payment.v1.PaymentApproval
-	(*RiskExtensionMaterial)(nil),          // 24: aipay.payment.v1.RiskExtensionMaterial
-	(*AmountMismatchRecoveryMaterial)(nil), // 25: aipay.payment.v1.AmountMismatchRecoveryMaterial
-	(*timestamppb.Timestamp)(nil),          // 26: google.protobuf.Timestamp
-	(*PricingConfiguration)(nil),           // 27: aipay.payment.v1.PricingConfiguration
-	(*v1.TradeSnapshot)(nil),               // 28: aipay.common.v1.TradeSnapshot
-	(v11.RefundReservationBranch)(0),       // 29: aipay.ledger.v1.RefundReservationBranch
-	(*v1.Money)(nil),                       // 30: aipay.common.v1.Money
-	(OrderStatus)(0),                       // 31: aipay.payment.v1.OrderStatus
-	(*v12.ApprovalRequest)(nil),            // 32: aipay.approval.v1.ApprovalRequest
-	(*v12.Approval)(nil),                   // 33: aipay.approval.v1.Approval
+	(DisputeRulingOutcome)(0),               // 0: aipay.payment.v1.DisputeRulingOutcome
+	(RiskExtensionOrigin)(0),                // 1: aipay.payment.v1.RiskExtensionOrigin
+	(RiskExtensionReason)(0),                // 2: aipay.payment.v1.RiskExtensionReason
+	(AmountMismatchSource)(0),               // 3: aipay.payment.v1.AmountMismatchSource
+	(AmountMismatchKind)(0),                 // 4: aipay.payment.v1.AmountMismatchKind
+	(AmountMismatchOutcome)(0),              // 5: aipay.payment.v1.AmountMismatchOutcome
+	(*ChannelAccountConfiguration)(nil),     // 6: aipay.payment.v1.ChannelAccountConfiguration
+	(*ChannelAccountChange)(nil),            // 7: aipay.payment.v1.ChannelAccountChange
+	(*PaymentMethodChange)(nil),             // 8: aipay.payment.v1.PaymentMethodChange
+	(*RiskPolicyChange)(nil),                // 9: aipay.payment.v1.RiskPolicyChange
+	(*PricingDraft)(nil),                    // 10: aipay.payment.v1.PricingDraft
+	(*PricingVersionChange)(nil),            // 11: aipay.payment.v1.PricingVersionChange
+	(*PluginFixture)(nil),                   // 12: aipay.payment.v1.PluginFixture
+	(*PluginVersionMaterial)(nil),           // 13: aipay.payment.v1.PluginVersionMaterial
+	(*PluginEnableChange)(nil),              // 14: aipay.payment.v1.PluginEnableChange
+	(*ReversalMaterial)(nil),                // 15: aipay.payment.v1.ReversalMaterial
+	(*DisputeEvidence)(nil),                 // 16: aipay.payment.v1.DisputeEvidence
+	(*DisputeRulingMaterial)(nil),           // 17: aipay.payment.v1.DisputeRulingMaterial
+	(*SellerRefundSubject)(nil),             // 18: aipay.payment.v1.SellerRefundSubject
+	(*SellerRefundReviewMaterial)(nil),      // 19: aipay.payment.v1.SellerRefundReviewMaterial
+	(*SellerRefundFailureMaterial)(nil),     // 20: aipay.payment.v1.SellerRefundFailureMaterial
+	(*OrderForcedCloseMaterial)(nil),        // 21: aipay.payment.v1.OrderForcedCloseMaterial
+	(*PaymentApprovalMaterial)(nil),         // 22: aipay.payment.v1.PaymentApprovalMaterial
+	(*PaymentApproval)(nil),                 // 23: aipay.payment.v1.PaymentApproval
+	(*RiskExtensionMaterial)(nil),           // 24: aipay.payment.v1.RiskExtensionMaterial
+	(*AmountMismatchRecoveryMaterial)(nil),  // 25: aipay.payment.v1.AmountMismatchRecoveryMaterial
+	(*PluginEnableConfiguration)(nil),       // 26: aipay.payment.v1.PluginEnableConfiguration
+	(*PluginEnableConfigurationChange)(nil), // 27: aipay.payment.v1.PluginEnableConfigurationChange
+	(*timestamppb.Timestamp)(nil),           // 28: google.protobuf.Timestamp
+	(*PricingConfiguration)(nil),            // 29: aipay.payment.v1.PricingConfiguration
+	(*v1.TradeSnapshot)(nil),                // 30: aipay.common.v1.TradeSnapshot
+	(v11.RefundReservationBranch)(0),        // 31: aipay.ledger.v1.RefundReservationBranch
+	(*v1.Money)(nil),                        // 32: aipay.common.v1.Money
+	(OrderStatus)(0),                        // 33: aipay.payment.v1.OrderStatus
+	(*v12.ApprovalRequest)(nil),             // 34: aipay.approval.v1.ApprovalRequest
+	(*v12.Approval)(nil),                    // 35: aipay.approval.v1.Approval
 }
 var file_aipay_payment_v1_admin_approval_proto_depIdxs = []int32{
 	6,  // 0: aipay.payment.v1.ChannelAccountChange.configuration:type_name -> aipay.payment.v1.ChannelAccountConfiguration
-	26, // 1: aipay.payment.v1.RiskPolicyChange.effective_at:type_name -> google.protobuf.Timestamp
-	27, // 2: aipay.payment.v1.PricingDraft.configuration:type_name -> aipay.payment.v1.PricingConfiguration
-	26, // 3: aipay.payment.v1.PricingDraft.effective_at:type_name -> google.protobuf.Timestamp
+	28, // 1: aipay.payment.v1.RiskPolicyChange.effective_at:type_name -> google.protobuf.Timestamp
+	29, // 2: aipay.payment.v1.PricingDraft.configuration:type_name -> aipay.payment.v1.PricingConfiguration
+	28, // 3: aipay.payment.v1.PricingDraft.effective_at:type_name -> google.protobuf.Timestamp
 	10, // 4: aipay.payment.v1.PricingVersionChange.draft:type_name -> aipay.payment.v1.PricingDraft
 	12, // 5: aipay.payment.v1.PluginVersionMaterial.fixtures:type_name -> aipay.payment.v1.PluginFixture
-	28, // 6: aipay.payment.v1.ReversalMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
-	28, // 7: aipay.payment.v1.DisputeRulingMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
-	0,  // 8: aipay.payment.v1.DisputeRulingMaterial.outcome:type_name -> aipay.payment.v1.DisputeRulingOutcome
-	18, // 9: aipay.payment.v1.SellerRefundReviewMaterial.subject:type_name -> aipay.payment.v1.SellerRefundSubject
-	28, // 10: aipay.payment.v1.SellerRefundReviewMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
-	29, // 11: aipay.payment.v1.SellerRefundReviewMaterial.branch:type_name -> aipay.ledger.v1.RefundReservationBranch
-	26, // 12: aipay.payment.v1.SellerRefundReviewMaterial.refunded_at:type_name -> google.protobuf.Timestamp
-	30, // 13: aipay.payment.v1.SellerRefundReviewMaterial.refunded_amount:type_name -> aipay.common.v1.Money
-	18, // 14: aipay.payment.v1.SellerRefundFailureMaterial.subject:type_name -> aipay.payment.v1.SellerRefundSubject
-	28, // 15: aipay.payment.v1.SellerRefundFailureMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
-	29, // 16: aipay.payment.v1.SellerRefundFailureMaterial.branch:type_name -> aipay.ledger.v1.RefundReservationBranch
-	28, // 17: aipay.payment.v1.OrderForcedCloseMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
-	31, // 18: aipay.payment.v1.OrderForcedCloseMaterial.status:type_name -> aipay.payment.v1.OrderStatus
-	26, // 19: aipay.payment.v1.OrderForcedCloseMaterial.eligible_at:type_name -> google.protobuf.Timestamp
-	26, // 20: aipay.payment.v1.PaymentApprovalMaterial.requested_at:type_name -> google.protobuf.Timestamp
-	26, // 21: aipay.payment.v1.PaymentApprovalMaterial.expires_at:type_name -> google.protobuf.Timestamp
-	7,  // 22: aipay.payment.v1.PaymentApprovalMaterial.channel_account:type_name -> aipay.payment.v1.ChannelAccountChange
-	8,  // 23: aipay.payment.v1.PaymentApprovalMaterial.payment_method:type_name -> aipay.payment.v1.PaymentMethodChange
-	9,  // 24: aipay.payment.v1.PaymentApprovalMaterial.risk_policy:type_name -> aipay.payment.v1.RiskPolicyChange
-	11, // 25: aipay.payment.v1.PaymentApprovalMaterial.pricing_version:type_name -> aipay.payment.v1.PricingVersionChange
-	13, // 26: aipay.payment.v1.PaymentApprovalMaterial.plugin_version:type_name -> aipay.payment.v1.PluginVersionMaterial
-	14, // 27: aipay.payment.v1.PaymentApprovalMaterial.plugin_enable:type_name -> aipay.payment.v1.PluginEnableChange
-	15, // 28: aipay.payment.v1.PaymentApprovalMaterial.reversal:type_name -> aipay.payment.v1.ReversalMaterial
-	17, // 29: aipay.payment.v1.PaymentApprovalMaterial.dispute_ruling:type_name -> aipay.payment.v1.DisputeRulingMaterial
-	19, // 30: aipay.payment.v1.PaymentApprovalMaterial.seller_refund:type_name -> aipay.payment.v1.SellerRefundReviewMaterial
-	20, // 31: aipay.payment.v1.PaymentApprovalMaterial.seller_refund_failure:type_name -> aipay.payment.v1.SellerRefundFailureMaterial
-	21, // 32: aipay.payment.v1.PaymentApprovalMaterial.forced_close:type_name -> aipay.payment.v1.OrderForcedCloseMaterial
-	24, // 33: aipay.payment.v1.PaymentApprovalMaterial.risk_extension:type_name -> aipay.payment.v1.RiskExtensionMaterial
-	25, // 34: aipay.payment.v1.PaymentApprovalMaterial.amount_mismatch_recovery:type_name -> aipay.payment.v1.AmountMismatchRecoveryMaterial
-	32, // 35: aipay.payment.v1.PaymentApproval.approval_request:type_name -> aipay.approval.v1.ApprovalRequest
-	22, // 36: aipay.payment.v1.PaymentApproval.material:type_name -> aipay.payment.v1.PaymentApprovalMaterial
-	33, // 37: aipay.payment.v1.PaymentApproval.approvals:type_name -> aipay.approval.v1.Approval
-	26, // 38: aipay.payment.v1.PaymentApproval.approved_at:type_name -> google.protobuf.Timestamp
-	1,  // 39: aipay.payment.v1.RiskExtensionMaterial.origin:type_name -> aipay.payment.v1.RiskExtensionOrigin
-	28, // 40: aipay.payment.v1.RiskExtensionMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
-	26, // 41: aipay.payment.v1.RiskExtensionMaterial.paid_verified_at:type_name -> google.protobuf.Timestamp
-	26, // 42: aipay.payment.v1.RiskExtensionMaterial.current_risk_release_at:type_name -> google.protobuf.Timestamp
-	26, // 43: aipay.payment.v1.RiskExtensionMaterial.requested_risk_release_at:type_name -> google.protobuf.Timestamp
-	26, // 44: aipay.payment.v1.RiskExtensionMaterial.pending_until:type_name -> google.protobuf.Timestamp
-	2,  // 45: aipay.payment.v1.RiskExtensionMaterial.reason_code:type_name -> aipay.payment.v1.RiskExtensionReason
-	28, // 46: aipay.payment.v1.AmountMismatchRecoveryMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
-	3,  // 47: aipay.payment.v1.AmountMismatchRecoveryMaterial.source:type_name -> aipay.payment.v1.AmountMismatchSource
-	4,  // 48: aipay.payment.v1.AmountMismatchRecoveryMaterial.kind:type_name -> aipay.payment.v1.AmountMismatchKind
-	26, // 49: aipay.payment.v1.AmountMismatchRecoveryMaterial.detected_at:type_name -> google.protobuf.Timestamp
-	5,  // 50: aipay.payment.v1.AmountMismatchRecoveryMaterial.outcome:type_name -> aipay.payment.v1.AmountMismatchOutcome
-	51, // [51:51] is the sub-list for method output_type
-	51, // [51:51] is the sub-list for method input_type
-	51, // [51:51] is the sub-list for extension type_name
-	51, // [51:51] is the sub-list for extension extendee
-	0,  // [0:51] is the sub-list for field type_name
+	27, // 6: aipay.payment.v1.PluginEnableChange.configuration_change:type_name -> aipay.payment.v1.PluginEnableConfigurationChange
+	30, // 7: aipay.payment.v1.ReversalMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
+	30, // 8: aipay.payment.v1.DisputeRulingMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
+	0,  // 9: aipay.payment.v1.DisputeRulingMaterial.outcome:type_name -> aipay.payment.v1.DisputeRulingOutcome
+	18, // 10: aipay.payment.v1.SellerRefundReviewMaterial.subject:type_name -> aipay.payment.v1.SellerRefundSubject
+	30, // 11: aipay.payment.v1.SellerRefundReviewMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
+	31, // 12: aipay.payment.v1.SellerRefundReviewMaterial.branch:type_name -> aipay.ledger.v1.RefundReservationBranch
+	28, // 13: aipay.payment.v1.SellerRefundReviewMaterial.refunded_at:type_name -> google.protobuf.Timestamp
+	32, // 14: aipay.payment.v1.SellerRefundReviewMaterial.refunded_amount:type_name -> aipay.common.v1.Money
+	18, // 15: aipay.payment.v1.SellerRefundFailureMaterial.subject:type_name -> aipay.payment.v1.SellerRefundSubject
+	30, // 16: aipay.payment.v1.SellerRefundFailureMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
+	31, // 17: aipay.payment.v1.SellerRefundFailureMaterial.branch:type_name -> aipay.ledger.v1.RefundReservationBranch
+	30, // 18: aipay.payment.v1.OrderForcedCloseMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
+	33, // 19: aipay.payment.v1.OrderForcedCloseMaterial.status:type_name -> aipay.payment.v1.OrderStatus
+	28, // 20: aipay.payment.v1.OrderForcedCloseMaterial.eligible_at:type_name -> google.protobuf.Timestamp
+	28, // 21: aipay.payment.v1.PaymentApprovalMaterial.requested_at:type_name -> google.protobuf.Timestamp
+	28, // 22: aipay.payment.v1.PaymentApprovalMaterial.expires_at:type_name -> google.protobuf.Timestamp
+	7,  // 23: aipay.payment.v1.PaymentApprovalMaterial.channel_account:type_name -> aipay.payment.v1.ChannelAccountChange
+	8,  // 24: aipay.payment.v1.PaymentApprovalMaterial.payment_method:type_name -> aipay.payment.v1.PaymentMethodChange
+	9,  // 25: aipay.payment.v1.PaymentApprovalMaterial.risk_policy:type_name -> aipay.payment.v1.RiskPolicyChange
+	11, // 26: aipay.payment.v1.PaymentApprovalMaterial.pricing_version:type_name -> aipay.payment.v1.PricingVersionChange
+	13, // 27: aipay.payment.v1.PaymentApprovalMaterial.plugin_version:type_name -> aipay.payment.v1.PluginVersionMaterial
+	14, // 28: aipay.payment.v1.PaymentApprovalMaterial.plugin_enable:type_name -> aipay.payment.v1.PluginEnableChange
+	15, // 29: aipay.payment.v1.PaymentApprovalMaterial.reversal:type_name -> aipay.payment.v1.ReversalMaterial
+	17, // 30: aipay.payment.v1.PaymentApprovalMaterial.dispute_ruling:type_name -> aipay.payment.v1.DisputeRulingMaterial
+	19, // 31: aipay.payment.v1.PaymentApprovalMaterial.seller_refund:type_name -> aipay.payment.v1.SellerRefundReviewMaterial
+	20, // 32: aipay.payment.v1.PaymentApprovalMaterial.seller_refund_failure:type_name -> aipay.payment.v1.SellerRefundFailureMaterial
+	21, // 33: aipay.payment.v1.PaymentApprovalMaterial.forced_close:type_name -> aipay.payment.v1.OrderForcedCloseMaterial
+	24, // 34: aipay.payment.v1.PaymentApprovalMaterial.risk_extension:type_name -> aipay.payment.v1.RiskExtensionMaterial
+	25, // 35: aipay.payment.v1.PaymentApprovalMaterial.amount_mismatch_recovery:type_name -> aipay.payment.v1.AmountMismatchRecoveryMaterial
+	34, // 36: aipay.payment.v1.PaymentApproval.approval_request:type_name -> aipay.approval.v1.ApprovalRequest
+	22, // 37: aipay.payment.v1.PaymentApproval.material:type_name -> aipay.payment.v1.PaymentApprovalMaterial
+	35, // 38: aipay.payment.v1.PaymentApproval.approvals:type_name -> aipay.approval.v1.Approval
+	28, // 39: aipay.payment.v1.PaymentApproval.approved_at:type_name -> google.protobuf.Timestamp
+	1,  // 40: aipay.payment.v1.RiskExtensionMaterial.origin:type_name -> aipay.payment.v1.RiskExtensionOrigin
+	30, // 41: aipay.payment.v1.RiskExtensionMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
+	28, // 42: aipay.payment.v1.RiskExtensionMaterial.paid_verified_at:type_name -> google.protobuf.Timestamp
+	28, // 43: aipay.payment.v1.RiskExtensionMaterial.current_risk_release_at:type_name -> google.protobuf.Timestamp
+	28, // 44: aipay.payment.v1.RiskExtensionMaterial.requested_risk_release_at:type_name -> google.protobuf.Timestamp
+	28, // 45: aipay.payment.v1.RiskExtensionMaterial.pending_until:type_name -> google.protobuf.Timestamp
+	2,  // 46: aipay.payment.v1.RiskExtensionMaterial.reason_code:type_name -> aipay.payment.v1.RiskExtensionReason
+	30, // 47: aipay.payment.v1.AmountMismatchRecoveryMaterial.trade:type_name -> aipay.common.v1.TradeSnapshot
+	3,  // 48: aipay.payment.v1.AmountMismatchRecoveryMaterial.source:type_name -> aipay.payment.v1.AmountMismatchSource
+	4,  // 49: aipay.payment.v1.AmountMismatchRecoveryMaterial.kind:type_name -> aipay.payment.v1.AmountMismatchKind
+	28, // 50: aipay.payment.v1.AmountMismatchRecoveryMaterial.detected_at:type_name -> google.protobuf.Timestamp
+	5,  // 51: aipay.payment.v1.AmountMismatchRecoveryMaterial.outcome:type_name -> aipay.payment.v1.AmountMismatchOutcome
+	26, // 52: aipay.payment.v1.PluginEnableConfigurationChange.previous:type_name -> aipay.payment.v1.PluginEnableConfiguration
+	26, // 53: aipay.payment.v1.PluginEnableConfigurationChange.replacement:type_name -> aipay.payment.v1.PluginEnableConfiguration
+	54, // [54:54] is the sub-list for method output_type
+	54, // [54:54] is the sub-list for method input_type
+	54, // [54:54] is the sub-list for extension type_name
+	54, // [54:54] is the sub-list for extension extendee
+	0,  // [0:54] is the sub-list for field type_name
 }
 
 func init() { file_aipay_payment_v1_admin_approval_proto_init() }
@@ -3022,7 +3176,7 @@ func file_aipay_payment_v1_admin_approval_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aipay_payment_v1_admin_approval_proto_rawDesc), len(file_aipay_payment_v1_admin_approval_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   20,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

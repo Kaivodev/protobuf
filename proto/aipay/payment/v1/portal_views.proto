@@ -64,6 +64,12 @@ message ChannelAccountView {
   uint64 seller_online_version = 10;
   // UTC time of the last seller switch. Absent if the seller has never switched.
   google.protobuf.Timestamp seller_online_changed_at = 11;
+  // Required in every v0.31 view. The callback key is immutable.
+  // Payment's database generates it at account insertion using a cryptographic random source.
+  // Payment's migration assigns keys to accounts created before v0.31.
+  // The key is visible in public callback URLs and grants no authorization.
+  // No request, configuration or approval material can assign it.
+  string callback_key = 12;
 }
 
 // revision_id is the immutable proposal/execution approval ID; the change

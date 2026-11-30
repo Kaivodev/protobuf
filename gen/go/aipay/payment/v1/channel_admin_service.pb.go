@@ -1481,8 +1481,13 @@ type RequestPluginEnableRequest struct {
 	PluginVersionId string `protobuf:"bytes,4,opt,name=plugin_version_id,json=pluginVersionId,proto3" json:"plugin_version_id,omitempty"`
 	// v0.9.0: current plugin fence; required after any emergency disable.
 	ExpectedPluginControlVersion *uint64 `protobuf:"varint,5,opt,name=expected_plugin_control_version,json=expectedPluginControlVersion,proto3,oneof" json:"expected_plugin_control_version,omitempty"`
-	unknownFields                protoimpl.UnknownFields
-	sizeCache                    protoimpl.SizeCache
+	// The request supplies only the replacement.
+	// Omit to keep the current channel configuration.
+	// Absence adds no bytes to the web-command digest input.
+	// When present, append u8(1) || str(credentials_ref) || B(credentials_sha256) || B(config_json).
+	Configuration *PluginEnableConfiguration `protobuf:"bytes,6,opt,name=configuration,proto3,oneof" json:"configuration,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RequestPluginEnableRequest) Reset() {
@@ -1548,6 +1553,13 @@ func (x *RequestPluginEnableRequest) GetExpectedPluginControlVersion() uint64 {
 		return *x.ExpectedPluginControlVersion
 	}
 	return 0
+}
+
+func (x *RequestPluginEnableRequest) GetConfiguration() *PluginEnableConfiguration {
+	if x != nil {
+		return x.Configuration
+	}
+	return nil
 }
 
 type RequestPluginEnableResponse struct {
@@ -2032,14 +2044,16 @@ const file_aipay_payment_v1_channel_admin_service_proto_rawDesc = "" +
 	"\x13approval_request_id\x18\x02 \x01(\tR\x11approvalRequestId\x12B\n" +
 	"\tassertion\x18\x03 \x01(\v2$.aipay.approval.v1.WebAuthnAssertionR\tassertion\"V\n" +
 	"\x15ApprovePluginResponse\x12=\n" +
-	"\bapproval\x18\x01 \x01(\v2!.aipay.payment.v1.PaymentApprovalR\bapproval\"\xc9\x02\n" +
+	"\bapproval\x18\x01 \x01(\v2!.aipay.payment.v1.PaymentApprovalR\bapproval\"\xb3\x03\n" +
 	"\x1aRequestPluginEnableRequest\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12,\n" +
 	"\x12channel_account_id\x18\x02 \x01(\tR\x10channelAccountId\x128\n" +
 	"\x18expected_control_version\x18\x03 \x01(\x04R\x16expectedControlVersion\x12*\n" +
 	"\x11plugin_version_id\x18\x04 \x01(\tR\x0fpluginVersionId\x12J\n" +
-	"\x1fexpected_plugin_control_version\x18\x05 \x01(\x04H\x00R\x1cexpectedPluginControlVersion\x88\x01\x01B\"\n" +
-	" _expected_plugin_control_version\"\\\n" +
+	"\x1fexpected_plugin_control_version\x18\x05 \x01(\x04H\x00R\x1cexpectedPluginControlVersion\x88\x01\x01\x12V\n" +
+	"\rconfiguration\x18\x06 \x01(\v2+.aipay.payment.v1.PluginEnableConfigurationH\x01R\rconfiguration\x88\x01\x01B\"\n" +
+	" _expected_plugin_control_versionB\x10\n" +
+	"\x0e_configuration\"\\\n" +
 	"\x1bRequestPluginEnableResponse\x12=\n" +
 	"\bapproval\x18\x01 \x01(\v2!.aipay.payment.v1.PaymentApprovalR\bapproval\"\xb9\x01\n" +
 	"\x1aApprovePluginEnableRequest\x12'\n" +
@@ -2174,6 +2188,7 @@ var file_aipay_payment_v1_channel_admin_service_proto_goTypes = []any{
 	(*PricingConfiguration)(nil),            // 40: aipay.payment.v1.PricingConfiguration
 	(*PricingDraft)(nil),                    // 41: aipay.payment.v1.PricingDraft
 	(*PluginFixture)(nil),                   // 42: aipay.payment.v1.PluginFixture
+	(*PluginEnableConfiguration)(nil),       // 43: aipay.payment.v1.PluginEnableConfiguration
 }
 var file_aipay_payment_v1_channel_admin_service_proto_depIdxs = []int32{
 	34, // 0: aipay.payment.v1.SubmitChannelAccountRequest.change:type_name -> aipay.payment.v1.ChannelAccountChange
@@ -2199,51 +2214,52 @@ var file_aipay_payment_v1_channel_admin_service_proto_depIdxs = []int32{
 	35, // 20: aipay.payment.v1.UploadPluginResponse.approval:type_name -> aipay.payment.v1.PaymentApproval
 	36, // 21: aipay.payment.v1.ApprovePluginRequest.assertion:type_name -> aipay.approval.v1.WebAuthnAssertion
 	35, // 22: aipay.payment.v1.ApprovePluginResponse.approval:type_name -> aipay.payment.v1.PaymentApproval
-	35, // 23: aipay.payment.v1.RequestPluginEnableResponse.approval:type_name -> aipay.payment.v1.PaymentApproval
-	36, // 24: aipay.payment.v1.ApprovePluginEnableRequest.assertion:type_name -> aipay.approval.v1.WebAuthnAssertion
-	35, // 25: aipay.payment.v1.ApprovePluginEnableResponse.approval:type_name -> aipay.payment.v1.PaymentApproval
-	35, // 26: aipay.payment.v1.SubmitReversalResponse.approval:type_name -> aipay.payment.v1.PaymentApproval
-	36, // 27: aipay.payment.v1.ApproveReversalRequest.assertion:type_name -> aipay.approval.v1.WebAuthnAssertion
-	35, // 28: aipay.payment.v1.ApproveReversalResponse.approval:type_name -> aipay.payment.v1.PaymentApproval
-	0,  // 29: aipay.payment.v1.ChannelAdminService.SubmitChannelAccount:input_type -> aipay.payment.v1.SubmitChannelAccountRequest
-	2,  // 30: aipay.payment.v1.ChannelAdminService.ApproveChannelAccount:input_type -> aipay.payment.v1.ApproveChannelAccountRequest
-	4,  // 31: aipay.payment.v1.ChannelAdminService.DisableChannelAccount:input_type -> aipay.payment.v1.DisableChannelAccountRequest
-	6,  // 32: aipay.payment.v1.ChannelAdminService.StoreChannelCredentials:input_type -> aipay.payment.v1.StoreChannelCredentialsRequest
-	8,  // 33: aipay.payment.v1.ChannelAdminService.SubmitPaymentMethod:input_type -> aipay.payment.v1.SubmitPaymentMethodRequest
-	10, // 34: aipay.payment.v1.ChannelAdminService.ApprovePaymentMethod:input_type -> aipay.payment.v1.ApprovePaymentMethodRequest
-	12, // 35: aipay.payment.v1.ChannelAdminService.SubmitRiskPolicy:input_type -> aipay.payment.v1.SubmitRiskPolicyRequest
-	14, // 36: aipay.payment.v1.ChannelAdminService.ApproveRiskPolicy:input_type -> aipay.payment.v1.ApproveRiskPolicyRequest
-	16, // 37: aipay.payment.v1.ChannelAdminService.SavePricingDraft:input_type -> aipay.payment.v1.SavePricingDraftRequest
-	18, // 38: aipay.payment.v1.ChannelAdminService.SubmitPricingVersion:input_type -> aipay.payment.v1.SubmitPricingVersionRequest
-	20, // 39: aipay.payment.v1.ChannelAdminService.ApprovePricingVersion:input_type -> aipay.payment.v1.ApprovePricingVersionRequest
-	22, // 40: aipay.payment.v1.ChannelAdminService.UploadPlugin:input_type -> aipay.payment.v1.UploadPluginRequest
-	24, // 41: aipay.payment.v1.ChannelAdminService.ApprovePlugin:input_type -> aipay.payment.v1.ApprovePluginRequest
-	26, // 42: aipay.payment.v1.ChannelAdminService.RequestPluginEnable:input_type -> aipay.payment.v1.RequestPluginEnableRequest
-	28, // 43: aipay.payment.v1.ChannelAdminService.ApprovePluginEnable:input_type -> aipay.payment.v1.ApprovePluginEnableRequest
-	30, // 44: aipay.payment.v1.ChannelAdminService.SubmitReversal:input_type -> aipay.payment.v1.SubmitReversalRequest
-	32, // 45: aipay.payment.v1.ChannelAdminService.ApproveReversal:input_type -> aipay.payment.v1.ApproveReversalRequest
-	1,  // 46: aipay.payment.v1.ChannelAdminService.SubmitChannelAccount:output_type -> aipay.payment.v1.SubmitChannelAccountResponse
-	3,  // 47: aipay.payment.v1.ChannelAdminService.ApproveChannelAccount:output_type -> aipay.payment.v1.ApproveChannelAccountResponse
-	5,  // 48: aipay.payment.v1.ChannelAdminService.DisableChannelAccount:output_type -> aipay.payment.v1.DisableChannelAccountResponse
-	7,  // 49: aipay.payment.v1.ChannelAdminService.StoreChannelCredentials:output_type -> aipay.payment.v1.StoreChannelCredentialsResponse
-	9,  // 50: aipay.payment.v1.ChannelAdminService.SubmitPaymentMethod:output_type -> aipay.payment.v1.SubmitPaymentMethodResponse
-	11, // 51: aipay.payment.v1.ChannelAdminService.ApprovePaymentMethod:output_type -> aipay.payment.v1.ApprovePaymentMethodResponse
-	13, // 52: aipay.payment.v1.ChannelAdminService.SubmitRiskPolicy:output_type -> aipay.payment.v1.SubmitRiskPolicyResponse
-	15, // 53: aipay.payment.v1.ChannelAdminService.ApproveRiskPolicy:output_type -> aipay.payment.v1.ApproveRiskPolicyResponse
-	17, // 54: aipay.payment.v1.ChannelAdminService.SavePricingDraft:output_type -> aipay.payment.v1.SavePricingDraftResponse
-	19, // 55: aipay.payment.v1.ChannelAdminService.SubmitPricingVersion:output_type -> aipay.payment.v1.SubmitPricingVersionResponse
-	21, // 56: aipay.payment.v1.ChannelAdminService.ApprovePricingVersion:output_type -> aipay.payment.v1.ApprovePricingVersionResponse
-	23, // 57: aipay.payment.v1.ChannelAdminService.UploadPlugin:output_type -> aipay.payment.v1.UploadPluginResponse
-	25, // 58: aipay.payment.v1.ChannelAdminService.ApprovePlugin:output_type -> aipay.payment.v1.ApprovePluginResponse
-	27, // 59: aipay.payment.v1.ChannelAdminService.RequestPluginEnable:output_type -> aipay.payment.v1.RequestPluginEnableResponse
-	29, // 60: aipay.payment.v1.ChannelAdminService.ApprovePluginEnable:output_type -> aipay.payment.v1.ApprovePluginEnableResponse
-	31, // 61: aipay.payment.v1.ChannelAdminService.SubmitReversal:output_type -> aipay.payment.v1.SubmitReversalResponse
-	33, // 62: aipay.payment.v1.ChannelAdminService.ApproveReversal:output_type -> aipay.payment.v1.ApproveReversalResponse
-	46, // [46:63] is the sub-list for method output_type
-	29, // [29:46] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	43, // 23: aipay.payment.v1.RequestPluginEnableRequest.configuration:type_name -> aipay.payment.v1.PluginEnableConfiguration
+	35, // 24: aipay.payment.v1.RequestPluginEnableResponse.approval:type_name -> aipay.payment.v1.PaymentApproval
+	36, // 25: aipay.payment.v1.ApprovePluginEnableRequest.assertion:type_name -> aipay.approval.v1.WebAuthnAssertion
+	35, // 26: aipay.payment.v1.ApprovePluginEnableResponse.approval:type_name -> aipay.payment.v1.PaymentApproval
+	35, // 27: aipay.payment.v1.SubmitReversalResponse.approval:type_name -> aipay.payment.v1.PaymentApproval
+	36, // 28: aipay.payment.v1.ApproveReversalRequest.assertion:type_name -> aipay.approval.v1.WebAuthnAssertion
+	35, // 29: aipay.payment.v1.ApproveReversalResponse.approval:type_name -> aipay.payment.v1.PaymentApproval
+	0,  // 30: aipay.payment.v1.ChannelAdminService.SubmitChannelAccount:input_type -> aipay.payment.v1.SubmitChannelAccountRequest
+	2,  // 31: aipay.payment.v1.ChannelAdminService.ApproveChannelAccount:input_type -> aipay.payment.v1.ApproveChannelAccountRequest
+	4,  // 32: aipay.payment.v1.ChannelAdminService.DisableChannelAccount:input_type -> aipay.payment.v1.DisableChannelAccountRequest
+	6,  // 33: aipay.payment.v1.ChannelAdminService.StoreChannelCredentials:input_type -> aipay.payment.v1.StoreChannelCredentialsRequest
+	8,  // 34: aipay.payment.v1.ChannelAdminService.SubmitPaymentMethod:input_type -> aipay.payment.v1.SubmitPaymentMethodRequest
+	10, // 35: aipay.payment.v1.ChannelAdminService.ApprovePaymentMethod:input_type -> aipay.payment.v1.ApprovePaymentMethodRequest
+	12, // 36: aipay.payment.v1.ChannelAdminService.SubmitRiskPolicy:input_type -> aipay.payment.v1.SubmitRiskPolicyRequest
+	14, // 37: aipay.payment.v1.ChannelAdminService.ApproveRiskPolicy:input_type -> aipay.payment.v1.ApproveRiskPolicyRequest
+	16, // 38: aipay.payment.v1.ChannelAdminService.SavePricingDraft:input_type -> aipay.payment.v1.SavePricingDraftRequest
+	18, // 39: aipay.payment.v1.ChannelAdminService.SubmitPricingVersion:input_type -> aipay.payment.v1.SubmitPricingVersionRequest
+	20, // 40: aipay.payment.v1.ChannelAdminService.ApprovePricingVersion:input_type -> aipay.payment.v1.ApprovePricingVersionRequest
+	22, // 41: aipay.payment.v1.ChannelAdminService.UploadPlugin:input_type -> aipay.payment.v1.UploadPluginRequest
+	24, // 42: aipay.payment.v1.ChannelAdminService.ApprovePlugin:input_type -> aipay.payment.v1.ApprovePluginRequest
+	26, // 43: aipay.payment.v1.ChannelAdminService.RequestPluginEnable:input_type -> aipay.payment.v1.RequestPluginEnableRequest
+	28, // 44: aipay.payment.v1.ChannelAdminService.ApprovePluginEnable:input_type -> aipay.payment.v1.ApprovePluginEnableRequest
+	30, // 45: aipay.payment.v1.ChannelAdminService.SubmitReversal:input_type -> aipay.payment.v1.SubmitReversalRequest
+	32, // 46: aipay.payment.v1.ChannelAdminService.ApproveReversal:input_type -> aipay.payment.v1.ApproveReversalRequest
+	1,  // 47: aipay.payment.v1.ChannelAdminService.SubmitChannelAccount:output_type -> aipay.payment.v1.SubmitChannelAccountResponse
+	3,  // 48: aipay.payment.v1.ChannelAdminService.ApproveChannelAccount:output_type -> aipay.payment.v1.ApproveChannelAccountResponse
+	5,  // 49: aipay.payment.v1.ChannelAdminService.DisableChannelAccount:output_type -> aipay.payment.v1.DisableChannelAccountResponse
+	7,  // 50: aipay.payment.v1.ChannelAdminService.StoreChannelCredentials:output_type -> aipay.payment.v1.StoreChannelCredentialsResponse
+	9,  // 51: aipay.payment.v1.ChannelAdminService.SubmitPaymentMethod:output_type -> aipay.payment.v1.SubmitPaymentMethodResponse
+	11, // 52: aipay.payment.v1.ChannelAdminService.ApprovePaymentMethod:output_type -> aipay.payment.v1.ApprovePaymentMethodResponse
+	13, // 53: aipay.payment.v1.ChannelAdminService.SubmitRiskPolicy:output_type -> aipay.payment.v1.SubmitRiskPolicyResponse
+	15, // 54: aipay.payment.v1.ChannelAdminService.ApproveRiskPolicy:output_type -> aipay.payment.v1.ApproveRiskPolicyResponse
+	17, // 55: aipay.payment.v1.ChannelAdminService.SavePricingDraft:output_type -> aipay.payment.v1.SavePricingDraftResponse
+	19, // 56: aipay.payment.v1.ChannelAdminService.SubmitPricingVersion:output_type -> aipay.payment.v1.SubmitPricingVersionResponse
+	21, // 57: aipay.payment.v1.ChannelAdminService.ApprovePricingVersion:output_type -> aipay.payment.v1.ApprovePricingVersionResponse
+	23, // 58: aipay.payment.v1.ChannelAdminService.UploadPlugin:output_type -> aipay.payment.v1.UploadPluginResponse
+	25, // 59: aipay.payment.v1.ChannelAdminService.ApprovePlugin:output_type -> aipay.payment.v1.ApprovePluginResponse
+	27, // 60: aipay.payment.v1.ChannelAdminService.RequestPluginEnable:output_type -> aipay.payment.v1.RequestPluginEnableResponse
+	29, // 61: aipay.payment.v1.ChannelAdminService.ApprovePluginEnable:output_type -> aipay.payment.v1.ApprovePluginEnableResponse
+	31, // 62: aipay.payment.v1.ChannelAdminService.SubmitReversal:output_type -> aipay.payment.v1.SubmitReversalResponse
+	33, // 63: aipay.payment.v1.ChannelAdminService.ApproveReversal:output_type -> aipay.payment.v1.ApproveReversalResponse
+	47, // [47:64] is the sub-list for method output_type
+	30, // [30:47] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_aipay_payment_v1_channel_admin_service_proto_init() }

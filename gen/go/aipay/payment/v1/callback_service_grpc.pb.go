@@ -32,9 +32,24 @@ const (
 // query verification of original IDs, fiat amount/currency and terminal state.
 // A callback or its acknowledgement is never payment evidence (A111), never
 // confirms USDT availability, and never directly changes ledger balances.
+// A callback key identifies the public address of exactly one channel account.
+// The key grants no authorization.
+// Among accounts sharing a legacy code, compare the immutable IDs of their first
+// configuration versions with a plugin binding. The oldest ID identifies the owner.
+// Disabling the owner or its plugin preserves that ownership.
+// Later accounts with the same code cannot widen or block that account's policy.
+// Payment never combines permissions across accounts.
+// GetCallbackPolicy returns NotFound for an unknown legacy code and FailedPrecondition
+// for a code without an effective policy. HandleUpstreamCallback returns PermissionDenied for both.
+// For a well-formed key that is unknown or has no effective policy, backend
+// gives the same public response as for a source outside the policy.
 type CallbackServiceClient interface {
+	// Return PermissionDenied for a well-formed key that is unknown or has no effective policy.
+	// Scope candidate orders, credentials, verification and evidence to the resolved account.
+	// Reject another account's order even when it shares the legacy code.
 	HandleUpstreamCallback(ctx context.Context, in *HandleUpstreamCallbackRequest, opts ...grpc.CallOption) (*HandleUpstreamCallbackResponse, error)
-	// Unknown channel: NotFound. Gateway caches a valid policy up to 60 seconds.
+	// Return NotFound for a well-formed key that is unknown or has no effective policy.
+	// Gateway caches a valid policy up to 60 seconds.
 	GetCallbackPolicy(ctx context.Context, in *GetCallbackPolicyRequest, opts ...grpc.CallOption) (*GetCallbackPolicyResponse, error)
 }
 
@@ -75,9 +90,24 @@ func (c *callbackServiceClient) GetCallbackPolicy(ctx context.Context, in *GetCa
 // query verification of original IDs, fiat amount/currency and terminal state.
 // A callback or its acknowledgement is never payment evidence (A111), never
 // confirms USDT availability, and never directly changes ledger balances.
+// A callback key identifies the public address of exactly one channel account.
+// The key grants no authorization.
+// Among accounts sharing a legacy code, compare the immutable IDs of their first
+// configuration versions with a plugin binding. The oldest ID identifies the owner.
+// Disabling the owner or its plugin preserves that ownership.
+// Later accounts with the same code cannot widen or block that account's policy.
+// Payment never combines permissions across accounts.
+// GetCallbackPolicy returns NotFound for an unknown legacy code and FailedPrecondition
+// for a code without an effective policy. HandleUpstreamCallback returns PermissionDenied for both.
+// For a well-formed key that is unknown or has no effective policy, backend
+// gives the same public response as for a source outside the policy.
 type CallbackServiceServer interface {
+	// Return PermissionDenied for a well-formed key that is unknown or has no effective policy.
+	// Scope candidate orders, credentials, verification and evidence to the resolved account.
+	// Reject another account's order even when it shares the legacy code.
 	HandleUpstreamCallback(context.Context, *HandleUpstreamCallbackRequest) (*HandleUpstreamCallbackResponse, error)
-	// Unknown channel: NotFound. Gateway caches a valid policy up to 60 seconds.
+	// Return NotFound for a well-formed key that is unknown or has no effective policy.
+	// Gateway caches a valid policy up to 60 seconds.
 	GetCallbackPolicy(context.Context, *GetCallbackPolicyRequest) (*GetCallbackPolicyResponse, error)
 	mustEmbedUnimplementedCallbackServiceServer()
 }

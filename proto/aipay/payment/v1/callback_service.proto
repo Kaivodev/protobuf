@@ -3,6 +3,7 @@ syntax = "proto3";
 package aipay.payment.v1;
 
 import "aipay/authz/v1/policy.proto";
+import "aipay/common/v1/query.proto";
 import "aipay/payment/v1/http.proto";
 
 option go_package = "github.com/Kaivodev/protobuf/gen/go/aipay/payment/v1;paymentv1";
@@ -10,6 +11,8 @@ option go_package = "github.com/Kaivodev/protobuf/gen/go/aipay/payment/v1;paymen
 // Raw upstream request forwarded by backend; no user assertion. payment owns
 // signature verification. Never normalize query/body before verifying signatures,
 // and never log credentials, raw query/body or sensitive headers.
+// Exactly one of channel_code and callback_key must be nonempty.
+// Payment returns InvalidArgument otherwise.
 message HandleUpstreamCallbackRequest {
   string channel_code = 1;
   string http_method = 2;
@@ -19,6 +22,8 @@ message HandleUpstreamCallbackRequest {
   bytes body = 5;
   // Resolved using the trusted proxy chain, not an arbitrary forwarded header.
   string source_ip = 6;
+  // Per-account address key, exactly 32 lowercase hexadecimal characters.
+  string callback_key = 7;
 }
 
 message HandleUpstreamCallbackResponse {
@@ -28,8 +33,12 @@ message HandleUpstreamCallbackResponse {
   bytes body = 3;
 }
 
+// Exactly one of channel_code and callback_key must be nonempty.
+// Payment returns InvalidArgument otherwise.
 message GetCallbackPolicyRequest {
   string channel_code = 1;
+  // Per-account address key, exactly 32 lowercase hexadecimal characters.
+  string callback_key = 2;
 }
 
 // Effective ingress restrictions from approved channel configuration and the
@@ -41,6 +50,16 @@ message GetCallbackPolicyResponse {
   bool allow_query = 4;
   uint32 max_body_bytes = 5; // Positive, at most 65536.
   uint64 policy_version = 6; // Positive; changes on effective policy changes.
+  // Request headers backend forwards in addition to content-type.
+  // List at most 16 unique lowercase names in sorted order.
+  // An empty list selects the ABI v3 set (content-type and x-signature).
+  // Payment leaves the list empty for ABI v3 packages.
+  // Backend rejects a policy listing cookie, authorization, forwarded,
+  // x-forwarded-*, x-real-ip, x-kaivo-* or x-aipay-*.
+  repeated string allowed_headers = 7 [(aipay.common.v1.max_items) = 16];
+  // Backend uses the resolved channel account ID for access logs and per-account budgets.
+  // Backend never logs or exports the callback key or uses it as a label.
+  string channel_account_id = 8;
 }
 
 // Only backend's mTLS service identity. Deduplicate by original channel and
@@ -48,7 +67,21 @@ message GetCallbackPolicyResponse {
 // query verification of original IDs, fiat amount/currency and terminal state.
 // A callback or its acknowledgement is never payment evidence (A111), never
 // confirms USDT availability, and never directly changes ledger balances.
+// A callback key identifies the public address of exactly one channel account.
+// The key grants no authorization.
+// Among accounts sharing a legacy code, compare the immutable IDs of their first
+// configuration versions with a plugin binding. The oldest ID identifies the owner.
+// Disabling the owner or its plugin preserves that ownership.
+// Later accounts with the same code cannot widen or block that account's policy.
+// Payment never combines permissions across accounts.
+// GetCallbackPolicy returns NotFound for an unknown legacy code and FailedPrecondition
+// for a code without an effective policy. HandleUpstreamCallback returns PermissionDenied for both.
+// For a well-formed key that is unknown or has no effective policy, backend
+// gives the same public response as for a source outside the policy.
 service CallbackService {
+  // Return PermissionDenied for a well-formed key that is unknown or has no effective policy.
+  // Scope candidate orders, credentials, verification and evidence to the resolved account.
+  // Reject another account's order even when it shares the legacy code.
   rpc HandleUpstreamCallback(HandleUpstreamCallbackRequest) returns (HandleUpstreamCallbackResponse) {
     option (aipay.authz.v1.policy) = {
       rules: {
@@ -57,7 +90,8 @@ service CallbackService {
       }
     };
   }
-  // Unknown channel: NotFound. Gateway caches a valid policy up to 60 seconds.
+  // Return NotFound for a well-formed key that is unknown or has no effective policy.
+  // Gateway caches a valid policy up to 60 seconds.
   rpc GetCallbackPolicy(GetCallbackPolicyRequest) returns (GetCallbackPolicyResponse) {
     option (aipay.authz.v1.policy) = {
       rules: {

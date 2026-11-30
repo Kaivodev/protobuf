@@ -93,9 +93,20 @@ type ChannelAdminServiceClient interface {
 	UploadPlugin(ctx context.Context, in *UploadPluginRequest, opts ...grpc.CallOption) (*UploadPluginResponse, error)
 	// Approve kind plugin_version; publication does not bind or enable any channel account.
 	ApprovePlugin(ctx context.Context, in *ApprovePluginRequest, opts ...grpc.CallOption) (*ApprovePluginResponse, error)
-	// Separate two-person request to bind an approved plugin to an account; also used for rollback.
+	// Request two-person approval to bind an approved plugin to the account.
+	// Enabling with a replacement changes the channel configuration.
+	// payment.plugin.enable grants the ability to submit that change.
+	// The replacement credentials_ref must be registered for the same channel account and channel_code.
+	// The replacement credentials_sha256 must match the registered digest.
+	// Validate the replacement against the new manifest. Recheck the current seller review on replacement.
+	// Rollback uses the same request and can restore the earlier configuration.
 	RequestPluginEnable(ctx context.Context, in *RequestPluginEnableRequest, opts ...grpc.CallOption) (*RequestPluginEnableResponse, error)
-	// Approve kind plugin_enable; recheck package/publication and routing CAS. Never undo a disable.
+	// Approve kind plugin_enable. Recheck the package, publication and routing CAS.
+	// payment.plugin.approve grants the ability to approve this channel configuration change.
+	// Check previous against the stored configuration at expected_control_version.
+	// Check replacement against the credential registration and the new manifest.
+	// For a replacement, recheck the current seller review at the second approval.
+	// Apply the approved configuration and binding atomically. Never undo a disable.
 	ApprovePluginEnable(ctx context.Context, in *ApprovePluginEnableRequest, opts ...grpc.CallOption) (*ApprovePluginEnableResponse, error)
 	// Bind an approved correction rule to the original order/event, never arbitrary journal lines.
 	SubmitReversal(ctx context.Context, in *SubmitReversalRequest, opts ...grpc.CallOption) (*SubmitReversalResponse, error)
@@ -336,9 +347,20 @@ type ChannelAdminServiceServer interface {
 	UploadPlugin(context.Context, *UploadPluginRequest) (*UploadPluginResponse, error)
 	// Approve kind plugin_version; publication does not bind or enable any channel account.
 	ApprovePlugin(context.Context, *ApprovePluginRequest) (*ApprovePluginResponse, error)
-	// Separate two-person request to bind an approved plugin to an account; also used for rollback.
+	// Request two-person approval to bind an approved plugin to the account.
+	// Enabling with a replacement changes the channel configuration.
+	// payment.plugin.enable grants the ability to submit that change.
+	// The replacement credentials_ref must be registered for the same channel account and channel_code.
+	// The replacement credentials_sha256 must match the registered digest.
+	// Validate the replacement against the new manifest. Recheck the current seller review on replacement.
+	// Rollback uses the same request and can restore the earlier configuration.
 	RequestPluginEnable(context.Context, *RequestPluginEnableRequest) (*RequestPluginEnableResponse, error)
-	// Approve kind plugin_enable; recheck package/publication and routing CAS. Never undo a disable.
+	// Approve kind plugin_enable. Recheck the package, publication and routing CAS.
+	// payment.plugin.approve grants the ability to approve this channel configuration change.
+	// Check previous against the stored configuration at expected_control_version.
+	// Check replacement against the credential registration and the new manifest.
+	// For a replacement, recheck the current seller review at the second approval.
+	// Apply the approved configuration and binding atomically. Never undo a disable.
 	ApprovePluginEnable(context.Context, *ApprovePluginEnableRequest) (*ApprovePluginEnableResponse, error)
 	// Bind an approved correction rule to the original order/event, never arbitrary journal lines.
 	SubmitReversal(context.Context, *SubmitReversalRequest) (*SubmitReversalResponse, error)

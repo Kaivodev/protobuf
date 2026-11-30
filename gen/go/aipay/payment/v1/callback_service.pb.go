@@ -8,6 +8,7 @@ package paymentv1
 
 import (
 	_ "github.com/Kaivodev/protobuf/gen/go/aipay/authz/v1"
+	_ "github.com/Kaivodev/protobuf/gen/go/aipay/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -25,6 +26,8 @@ const (
 // Raw upstream request forwarded by backend; no user assertion. payment owns
 // signature verification. Never normalize query/body before verifying signatures,
 // and never log credentials, raw query/body or sensitive headers.
+// Exactly one of channel_code and callback_key must be nonempty.
+// Payment returns InvalidArgument otherwise.
 type HandleUpstreamCallbackRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	ChannelCode string                 `protobuf:"bytes,1,opt,name=channel_code,json=channelCode,proto3" json:"channel_code,omitempty"`
@@ -34,7 +37,9 @@ type HandleUpstreamCallbackRequest struct {
 	// At most 64 KiB; encrypted evidence is retained only by payment.
 	Body []byte `protobuf:"bytes,5,opt,name=body,proto3" json:"body,omitempty"`
 	// Resolved using the trusted proxy chain, not an arbitrary forwarded header.
-	SourceIp      string `protobuf:"bytes,6,opt,name=source_ip,json=sourceIp,proto3" json:"source_ip,omitempty"`
+	SourceIp string `protobuf:"bytes,6,opt,name=source_ip,json=sourceIp,proto3" json:"source_ip,omitempty"`
+	// Per-account address key, exactly 32 lowercase hexadecimal characters.
+	CallbackKey   string `protobuf:"bytes,7,opt,name=callback_key,json=callbackKey,proto3" json:"callback_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -111,6 +116,13 @@ func (x *HandleUpstreamCallbackRequest) GetSourceIp() string {
 	return ""
 }
 
+func (x *HandleUpstreamCallbackRequest) GetCallbackKey() string {
+	if x != nil {
+		return x.CallbackKey
+	}
+	return ""
+}
+
 type HandleUpstreamCallbackResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Valid HTTP status (100 to 599), content type and exact upstream reply.
@@ -172,9 +184,13 @@ func (x *HandleUpstreamCallbackResponse) GetBody() []byte {
 	return nil
 }
 
+// Exactly one of channel_code and callback_key must be nonempty.
+// Payment returns InvalidArgument otherwise.
 type GetCallbackPolicyRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ChannelCode   string                 `protobuf:"bytes,1,opt,name=channel_code,json=channelCode,proto3" json:"channel_code,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ChannelCode string                 `protobuf:"bytes,1,opt,name=channel_code,json=channelCode,proto3" json:"channel_code,omitempty"`
+	// Per-account address key, exactly 32 lowercase hexadecimal characters.
+	CallbackKey   string `protobuf:"bytes,2,opt,name=callback_key,json=callbackKey,proto3" json:"callback_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -216,6 +232,13 @@ func (x *GetCallbackPolicyRequest) GetChannelCode() string {
 	return ""
 }
 
+func (x *GetCallbackPolicyRequest) GetCallbackKey() string {
+	if x != nil {
+		return x.CallbackKey
+	}
+	return ""
+}
+
 // Effective ingress restrictions from approved channel configuration and the
 // bound plugin manifest. No plugin credentials, ack payload or raw config.
 type GetCallbackPolicyResponse struct {
@@ -226,8 +249,18 @@ type GetCallbackPolicyResponse struct {
 	AllowQuery          bool                   `protobuf:"varint,4,opt,name=allow_query,json=allowQuery,proto3" json:"allow_query,omitempty"`
 	MaxBodyBytes        uint32                 `protobuf:"varint,5,opt,name=max_body_bytes,json=maxBodyBytes,proto3" json:"max_body_bytes,omitempty"`  // Positive, at most 65536.
 	PolicyVersion       uint64                 `protobuf:"varint,6,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"` // Positive; changes on effective policy changes.
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Request headers backend forwards in addition to content-type.
+	// List at most 16 unique lowercase names in sorted order.
+	// An empty list selects the ABI v3 set (content-type and x-signature).
+	// Payment leaves the list empty for ABI v3 packages.
+	// Backend rejects a policy listing cookie, authorization, forwarded,
+	// x-forwarded-*, x-real-ip, x-kaivo-* or x-aipay-*.
+	AllowedHeaders []string `protobuf:"bytes,7,rep,name=allowed_headers,json=allowedHeaders,proto3" json:"allowed_headers,omitempty"`
+	// Backend uses the resolved channel account ID for access logs and per-account budgets.
+	// Backend never logs or exports the callback key or uses it as a label.
+	ChannelAccountId string `protobuf:"bytes,8,opt,name=channel_account_id,json=channelAccountId,proto3" json:"channel_account_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetCallbackPolicyResponse) Reset() {
@@ -302,11 +335,25 @@ func (x *GetCallbackPolicyResponse) GetPolicyVersion() uint64 {
 	return 0
 }
 
+func (x *GetCallbackPolicyResponse) GetAllowedHeaders() []string {
+	if x != nil {
+		return x.AllowedHeaders
+	}
+	return nil
+}
+
+func (x *GetCallbackPolicyResponse) GetChannelAccountId() string {
+	if x != nil {
+		return x.ChannelAccountId
+	}
+	return ""
+}
+
 var File_aipay_payment_v1_callback_service_proto protoreflect.FileDescriptor
 
 const file_aipay_payment_v1_callback_service_proto_rawDesc = "" +
 	"\n" +
-	"'aipay/payment/v1/callback_service.proto\x12\x10aipay.payment.v1\x1a\x1baipay/authz/v1/policy.proto\x1a\x1baipay/payment/v1/http.proto\"\xe9\x01\n" +
+	"'aipay/payment/v1/callback_service.proto\x12\x10aipay.payment.v1\x1a\x1baipay/authz/v1/policy.proto\x1a\x1baipay/common/v1/query.proto\x1a\x1baipay/payment/v1/http.proto\"\x8c\x02\n" +
 	"\x1dHandleUpstreamCallbackRequest\x12!\n" +
 	"\fchannel_code\x18\x01 \x01(\tR\vchannelCode\x12\x1f\n" +
 	"\vhttp_method\x18\x02 \x01(\tR\n" +
@@ -314,13 +361,15 @@ const file_aipay_payment_v1_callback_service_proto_rawDesc = "" +
 	"\traw_query\x18\x03 \x01(\fR\brawQuery\x126\n" +
 	"\aheaders\x18\x04 \x03(\v2\x1c.aipay.payment.v1.HttpHeaderR\aheaders\x12\x12\n" +
 	"\x04body\x18\x05 \x01(\fR\x04body\x12\x1b\n" +
-	"\tsource_ip\x18\x06 \x01(\tR\bsourceIp\"\x81\x01\n" +
+	"\tsource_ip\x18\x06 \x01(\tR\bsourceIp\x12!\n" +
+	"\fcallback_key\x18\a \x01(\tR\vcallbackKey\"\x81\x01\n" +
 	"\x1eHandleUpstreamCallbackResponse\x12(\n" +
 	"\x10http_status_code\x18\x01 \x01(\rR\x0ehttpStatusCode\x12!\n" +
 	"\fcontent_type\x18\x02 \x01(\tR\vcontentType\x12\x12\n" +
-	"\x04body\x18\x03 \x01(\fR\x04body\"=\n" +
+	"\x04body\x18\x03 \x01(\fR\x04body\"`\n" +
 	"\x18GetCallbackPolicyRequest\x12!\n" +
-	"\fchannel_code\x18\x01 \x01(\tR\vchannelCode\"\x8e\x02\n" +
+	"\fchannel_code\x18\x01 \x01(\tR\vchannelCode\x12!\n" +
+	"\fcallback_key\x18\x02 \x01(\tR\vcallbackKey\"\xeb\x02\n" +
 	"\x19GetCallbackPolicyResponse\x12&\n" +
 	"\x0fsource_ip_cidrs\x18\x01 \x03(\tR\rsourceIpCidrs\x12'\n" +
 	"\x0fallowed_methods\x18\x02 \x03(\tR\x0eallowedMethods\x122\n" +
@@ -328,7 +377,9 @@ const file_aipay_payment_v1_callback_service_proto_rawDesc = "" +
 	"\vallow_query\x18\x04 \x01(\bR\n" +
 	"allowQuery\x12$\n" +
 	"\x0emax_body_bytes\x18\x05 \x01(\rR\fmaxBodyBytes\x12%\n" +
-	"\x0epolicy_version\x18\x06 \x01(\x04R\rpolicyVersion2\xa3\x02\n" +
+	"\x0epolicy_version\x18\x06 \x01(\x04R\rpolicyVersion\x12-\n" +
+	"\x0fallowed_headers\x18\a \x03(\tB\x04\xc8\xf3\x18\x10R\x0eallowedHeaders\x12,\n" +
+	"\x12channel_account_id\x18\b \x01(\tR\x10channelAccountId2\xa3\x02\n" +
 	"\x0fCallbackService\x12\x8e\x01\n" +
 	"\x16HandleUpstreamCallback\x12/.aipay.payment.v1.HandleUpstreamCallbackRequest\x1a0.aipay.payment.v1.HandleUpstreamCallbackResponse\"\x11\xc2\xf3\x18\r\n" +
 	"\v\n" +
