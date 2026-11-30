@@ -56,6 +56,12 @@ The `testvectors` package publishes JSON test vectors for canonical journal enco
 
 IAM already implements assertion issuance for Telegram and EPay, among others. The available login sources, key custody and revocation capabilities depend on what IAM has delivered. The protocol alone does not establish that the platform management path is connected. EPay assertions must bind to the current request and the operation being authorized. They must never serve as reusable bearer credentials. Resource services must use the `allowed` decision together with the returned data scope constraints and check the object's actual ownership and business state.
 
+## v0.30.0 multiple Telegram bots per role (A156, unreleased)
+
+- Backend identifies the receiving bot through its webhook route. Bots serving the same role share a binding and session. Each bot tracks its own updates and group challenges. Each group binding stays with one bot for that role.
+- Notification recipients include candidate bot IDs for backend to filter. Backend can call `GetTelegramBotUsage` to count bound users, users reachable through one or more usable bots, users with a backup bot, and group bindings per bot.
+- Older backends can omit `TelegramCredential.bot_id` until IAM seals the role's legacy records.
+
 ## v0.29.0 EPay cashier (A153, unreleased)
 
 - Backend sends the cashier token’s SHA-256 on `CreateOrder` for page entries and, with the JSON cashier switch enabled, for JSON entries. Payment excludes the hash from idempotency checks and registers it on the original order for an identical retry. Tokens expire after 24 hours, and registering more than 20 live tokens per order revokes the oldest.

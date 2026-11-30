@@ -127,7 +127,8 @@ func (TelegramChatType) EnumDescriptor() ([]byte, []int) {
 	return file_aipay_iam_v1_identity_proto_rawDescGZIP(), []int{1}
 }
 
-// Identifies the Kaivo bot that received the update. During a rolling upgrade,
+// Identifies the role served by the receiving bot. Several bots may serve one role.
+// During a rolling upgrade,
 // IAM reads UNSPECIFIED as MERCHANT for single-bot backends. Current backends
 // always set the bot. A later contract version will reject UNSPECIFIED.
 // IAM rejects unknown values.
@@ -312,24 +313,32 @@ func (x *BearerCredential) GetReauthenticationId() string {
 // secret validation. Reject sender_chat, anonymous administrators and channels;
 // never infer the sender from forwarded content. These facts and their digest
 // are not an independent Telegram signature or caller-selected user authority.
-// IAM deduplicates update_id per bot and rejects changed facts for the same
-// update. Out-of-order updates cannot overwrite new state. IAM uses only the
-// receiving bot's binding and session. It rejects request bindings whose HTTP
+// The bot field selects the role. All bots of that role share the user's binding
+// and session. Update deduplication, out-of-order fences, group departures and
+// pending group challenges are scoped to the receiving bot. IAM rejects changed
+// facts for the same update and prevents older updates from overwriting newer
+// state. It rejects request bindings whose HTTP
 // path falls outside /bot/ for MERCHANT or /upstream-bot/ for UPSTREAM.
 type TelegramCredential struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Positive Telegram user ID. IAM resolves its global link and per-bot binding.
+	// Positive Telegram user ID. IAM resolves its global link and role binding.
 	TelegramUserId int64 `protobuf:"varint,1,opt,name=telegram_user_id,json=telegramUserId,proto3" json:"telegram_user_id,omitempty"`
 	// Nonzero signed ID; group IDs can be negative.
 	ChatId   int64            `protobuf:"varint,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
 	ChatType TelegramChatType `protobuf:"varint,3,opt,name=chat_type,json=chatType,proto3,enum=aipay.iam.v1.TelegramChatType" json:"chat_type,omitempty"`
-	// Required presence; nonnegative, including valid update ID 0.
+	// Required even for zero. Must be at least zero and less than 2^52.
 	UpdateId *int64 `protobuf:"varint,4,opt,name=update_id,json=updateId,proto3,oneof" json:"update_id,omitempty"`
 	// Exactly 32 bytes: SHA-256 of the original webhook HTTP body bytes.
 	UpdateBodySha256 []byte `protobuf:"bytes,5,opt,name=update_body_sha256,json=updateBodySha256,proto3" json:"update_body_sha256,omitempty"`
 	// Backend sets this from the webhook route. Each bot has its own route and
 	// secret. Never derive it from update content, commands or chat IDs.
-	Bot           TelegramBot `protobuf:"varint,6,opt,name=bot,proto3,enum=aipay.iam.v1.TelegramBot" json:"bot,omitempty"`
+	Bot TelegramBot `protobuf:"varint,6,opt,name=bot,proto3,enum=aipay.iam.v1.TelegramBot" json:"bot,omitempty"`
+	// Positive numeric ID of the receiving Telegram bot. Backend sets it from
+	// the webhook route, never from update content. Each ID belongs to exactly
+	// one role for its lifetime. Zero identifies a backend that predates multiple
+	// bots per role. IAM uses the role's legacy key for zero and rejects zero
+	// once that role's legacy records are sealed. IAM rejects negative IDs.
+	BotId         int64 `protobuf:"varint,7,opt,name=bot_id,json=botId,proto3" json:"bot_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -404,6 +413,13 @@ func (x *TelegramCredential) GetBot() TelegramBot {
 		return x.Bot
 	}
 	return TelegramBot_TELEGRAM_BOT_UNSPECIFIED
+}
+
+func (x *TelegramCredential) GetBotId() int64 {
+	if x != nil {
+		return x.BotId
+	}
+	return 0
 }
 
 // IAM validates the credential itself. Only a human user's session or unique
@@ -830,14 +846,15 @@ const file_aipay_iam_v1_identity_proto_rawDesc = "" +
 	"\x10BearerCredential\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12,\n" +
 	"\x05entry\x18\x02 \x01(\x0e2\x16.aipay.iam.v1.WebEntryR\x05entry\x12/\n" +
-	"\x13reauthentication_id\x18\x03 \x01(\tR\x12reauthenticationId\"\x9f\x02\n" +
+	"\x13reauthentication_id\x18\x03 \x01(\tR\x12reauthenticationId\"\xb6\x02\n" +
 	"\x12TelegramCredential\x12(\n" +
 	"\x10telegram_user_id\x18\x01 \x01(\x03R\x0etelegramUserId\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\x03R\x06chatId\x12;\n" +
 	"\tchat_type\x18\x03 \x01(\x0e2\x1e.aipay.iam.v1.TelegramChatTypeR\bchatType\x12 \n" +
 	"\tupdate_id\x18\x04 \x01(\x03H\x00R\bupdateId\x88\x01\x01\x12,\n" +
 	"\x12update_body_sha256\x18\x05 \x01(\fR\x10updateBodySha256\x12+\n" +
-	"\x03bot\x18\x06 \x01(\x0e2\x19.aipay.iam.v1.TelegramBotR\x03botB\f\n" +
+	"\x03bot\x18\x06 \x01(\x0e2\x19.aipay.iam.v1.TelegramBotR\x03bot\x12\x15\n" +
+	"\x06bot_id\x18\a \x01(\x03R\x05botIdB\f\n" +
 	"\n" +
 	"_update_id\"\x9c\x01\n" +
 	"\x12UserAuthentication\x128\n" +

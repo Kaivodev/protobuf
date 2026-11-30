@@ -9,7 +9,7 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/Kaivodev/protobuf/gen/go/aipay/iam/v1;iamv1";
 
 // A Telegram user and a global user may each have at most one global link,
-// shared by both bots. Each bot maintains its own binding and session.
+// shared by both roles. All bots of a role share its binding and session.
 // account_id identifies the user's original personal account.
 // IAM returns these facts after authentication.
 message TelegramBinding {
@@ -77,9 +77,9 @@ message BindResponse {
   TelegramBinding binding = 1;
 }
 
-// Revokes only the selected bot's session, group bindings, pending group
-// challenges and bot binding. IAM deletes the global link only after the last
-// bot binding is gone. The global user and personal account remain.
+// Unbinding applies to every bot of the selected role. IAM revokes the role's
+// session and binding and clears its group bindings and pending challenges.
+// IAM deletes the global link only after the last role binding is gone. The global user and personal account remain.
 message UnbindRequest {
   string idempotency_key = 1;
   UserAuthentication authentication = 2;
@@ -173,13 +173,18 @@ message AccountNotificationRecipient {
   int64 chat_id = 1;
   // Required. Reject UNSPECIFIED and unknown values.
   AccountNotificationRecipientKind kind = 2;
+  // PRIVATE lists bots the user has written to privately, most recently used
+  // first. The list may be empty. GROUP lists exactly the bot fixed for the
+  // group, or is empty if the legacy owning bot is unknown. Backend filters
+  // these IDs because IAM does not know which bots are enabled.
+  repeated int64 bot_ids = 3;
 }
 
 message ListAccountNotificationRecipientsRequest {
   // Required account from the verified notice, resolved by IAM at delivery time.
   string account_id = 1;
-  // Selects recipients for this bot only. Private chat requires the owner's
-  // binding in this bot. Groups must have confirmed bindings in this bot.
+  // Selects recipients for this role. Private chat requires the owner's role
+  // binding. Groups must have confirmed bindings for this role.
   // UPSTREAM also requires an upstream-enabled owner. During a rolling
   // upgrade, IAM reads UNSPECIFIED as MERCHANT.
   TelegramBot bot = 2;
@@ -191,7 +196,37 @@ message ListAccountNotificationRecipientsResponse {
   repeated AccountNotificationRecipient recipients = 1;
 }
 
-// Backend hosts both bots under its service identity (A116, A149).
+message GetTelegramBotUsageRequest {
+  // Required. Must be MERCHANT or UPSTREAM.
+  TelegramBot bot = 1;
+  // Currently usable bots for this role. Supply 1 to 10 distinct positive IDs.
+  // IAM rejects an ID belonging to the other role.
+  repeated int64 bot_ids = 2;
+}
+
+message TelegramBotUsage {
+  int64 bot_id = 1;
+  // Currently bound users who have written privately to this bot.
+  uint64 users = 2;
+  // Of those users, how many have written privately to no other requested bot.
+  uint64 exclusive_users = 3;
+  // Active group bindings fixed on this bot.
+  uint64 groups = 4;
+}
+
+// Counts only active users and accounts. No user or account identities are returned.
+message GetTelegramBotUsageResponse {
+  // All currently bound users of the role, including those unreachable on the requested bots.
+  uint64 bound_users = 1;
+  // Bound users who have written privately to at least one requested bot.
+  uint64 reachable_users = 2;
+  // Bound users who have written privately to at least two requested bots.
+  uint64 backed_up_users = 3;
+  // One entry per requested ID, in request order. Unseen IDs have zero counts.
+  repeated TelegramBotUsage bots = 4;
+}
+
+// Backend hosts the bots for both roles under its service identity (A116, A149, A156).
 // IAM checks credentials directly, so no metadata assertion is accepted.
 // Required IDs/messages/timestamps/digests must be present. Reject unknown
 // enum values and reject zero unless explicitly allowed. Never log credentials,
@@ -204,10 +239,11 @@ message ListAccountNotificationRecipientsResponse {
 // Persist identity/binding/session changes and the result in one transaction.
 // Unknown outcomes retry the original key; do not create a second identity.
 //
-// Sessions, update deduplication heads, group bindings and pending group
-// challenges are scoped to the receiving bot. Only an explicit new /start may
+// Sessions and bindings are shared by bots of the same role. Update deduplication
+// heads and pending group challenges are per bot. A group has at most one active
+// binding per role, fixed on one bot. Only an explicit new /start may
 // reopen a session under IAM policy. Disabled users/accounts always fail.
-// Account disable invalidates group bindings across both bots.
+// Account disable invalidates group bindings across both roles.
 // Group notifications/queries are owner-only; TOTP, API keys and enrollment
 // links always move to PRIVATE. Owner departure invalidates its group promptly.
 service TelegramService {
@@ -285,6 +321,14 @@ service TelegramService {
   }
   // Backend service identity only. IAM rate-limits by caller.
   rpc ListAccountNotificationRecipients(ListAccountNotificationRecipientsRequest) returns (ListAccountNotificationRecipientsResponse) {
+    option (aipay.authz.v1.policy) = {
+      rules: {
+        callers: "backend"
+        assertion: ASSERTION_REQUIREMENT_NOT_REQUIRED
+      }
+    };
+  }
+  rpc GetTelegramBotUsage(GetTelegramBotUsageRequest) returns (GetTelegramBotUsageResponse) {
     option (aipay.authz.v1.policy) = {
       rules: {
         callers: "backend"

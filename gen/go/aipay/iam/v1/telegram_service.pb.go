@@ -74,7 +74,7 @@ func (AccountNotificationRecipientKind) EnumDescriptor() ([]byte, []int) {
 }
 
 // A Telegram user and a global user may each have at most one global link,
-// shared by both bots. Each bot maintains its own binding and session.
+// shared by both roles. All bots of a role share its binding and session.
 // account_id identifies the user's original personal account.
 // IAM returns these facts after authentication.
 type TelegramBinding struct {
@@ -492,9 +492,9 @@ func (x *BindResponse) GetBinding() *TelegramBinding {
 	return nil
 }
 
-// Revokes only the selected bot's session, group bindings, pending group
-// challenges and bot binding. IAM deletes the global link only after the last
-// bot binding is gone. The global user and personal account remain.
+// Unbinding applies to every bot of the selected role. IAM revokes the role's
+// session and binding and clears its group bindings and pending challenges.
+// IAM deletes the global link only after the last role binding is gone. The global user and personal account remain.
 type UnbindRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	IdempotencyKey string                 `protobuf:"bytes,1,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
@@ -1138,7 +1138,12 @@ type AccountNotificationRecipient struct {
 	// Required signed, nonzero Telegram chat ID. Group IDs may be negative.
 	ChatId int64 `protobuf:"varint,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
 	// Required. Reject UNSPECIFIED and unknown values.
-	Kind          AccountNotificationRecipientKind `protobuf:"varint,2,opt,name=kind,proto3,enum=aipay.iam.v1.AccountNotificationRecipientKind" json:"kind,omitempty"`
+	Kind AccountNotificationRecipientKind `protobuf:"varint,2,opt,name=kind,proto3,enum=aipay.iam.v1.AccountNotificationRecipientKind" json:"kind,omitempty"`
+	// PRIVATE lists bots the user has written to privately, most recently used
+	// first. The list may be empty. GROUP lists exactly the bot fixed for the
+	// group, or is empty if the legacy owning bot is unknown. Backend filters
+	// these IDs because IAM does not know which bots are enabled.
+	BotIds        []int64 `protobuf:"varint,3,rep,packed,name=bot_ids,json=botIds,proto3" json:"bot_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1187,12 +1192,19 @@ func (x *AccountNotificationRecipient) GetKind() AccountNotificationRecipientKin
 	return AccountNotificationRecipientKind_ACCOUNT_NOTIFICATION_RECIPIENT_KIND_UNSPECIFIED
 }
 
+func (x *AccountNotificationRecipient) GetBotIds() []int64 {
+	if x != nil {
+		return x.BotIds
+	}
+	return nil
+}
+
 type ListAccountNotificationRecipientsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Required account from the verified notice, resolved by IAM at delivery time.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	// Selects recipients for this bot only. Private chat requires the owner's
-	// binding in this bot. Groups must have confirmed bindings in this bot.
+	// Selects recipients for this role. Private chat requires the owner's role
+	// binding. Groups must have confirmed bindings for this role.
 	// UPSTREAM also requires an upstream-enabled owner. During a rolling
 	// upgrade, IAM reads UNSPECIFIED as MERCHANT.
 	Bot           TelegramBot `protobuf:"varint,2,opt,name=bot,proto3,enum=aipay.iam.v1.TelegramBot" json:"bot,omitempty"`
@@ -1290,6 +1302,205 @@ func (x *ListAccountNotificationRecipientsResponse) GetRecipients() []*AccountNo
 	return nil
 }
 
+type GetTelegramBotUsageRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required. Must be MERCHANT or UPSTREAM.
+	Bot TelegramBot `protobuf:"varint,1,opt,name=bot,proto3,enum=aipay.iam.v1.TelegramBot" json:"bot,omitempty"`
+	// Currently usable bots for this role. Supply 1 to 10 distinct positive IDs.
+	// IAM rejects an ID belonging to the other role.
+	BotIds        []int64 `protobuf:"varint,2,rep,packed,name=bot_ids,json=botIds,proto3" json:"bot_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTelegramBotUsageRequest) Reset() {
+	*x = GetTelegramBotUsageRequest{}
+	mi := &file_aipay_iam_v1_telegram_service_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTelegramBotUsageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTelegramBotUsageRequest) ProtoMessage() {}
+
+func (x *GetTelegramBotUsageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aipay_iam_v1_telegram_service_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTelegramBotUsageRequest.ProtoReflect.Descriptor instead.
+func (*GetTelegramBotUsageRequest) Descriptor() ([]byte, []int) {
+	return file_aipay_iam_v1_telegram_service_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *GetTelegramBotUsageRequest) GetBot() TelegramBot {
+	if x != nil {
+		return x.Bot
+	}
+	return TelegramBot_TELEGRAM_BOT_UNSPECIFIED
+}
+
+func (x *GetTelegramBotUsageRequest) GetBotIds() []int64 {
+	if x != nil {
+		return x.BotIds
+	}
+	return nil
+}
+
+type TelegramBotUsage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	BotId int64                  `protobuf:"varint,1,opt,name=bot_id,json=botId,proto3" json:"bot_id,omitempty"`
+	// Currently bound users who have written privately to this bot.
+	Users uint64 `protobuf:"varint,2,opt,name=users,proto3" json:"users,omitempty"`
+	// Of those users, how many have written privately to no other requested bot.
+	ExclusiveUsers uint64 `protobuf:"varint,3,opt,name=exclusive_users,json=exclusiveUsers,proto3" json:"exclusive_users,omitempty"`
+	// Active group bindings fixed on this bot.
+	Groups        uint64 `protobuf:"varint,4,opt,name=groups,proto3" json:"groups,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TelegramBotUsage) Reset() {
+	*x = TelegramBotUsage{}
+	mi := &file_aipay_iam_v1_telegram_service_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TelegramBotUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TelegramBotUsage) ProtoMessage() {}
+
+func (x *TelegramBotUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_aipay_iam_v1_telegram_service_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TelegramBotUsage.ProtoReflect.Descriptor instead.
+func (*TelegramBotUsage) Descriptor() ([]byte, []int) {
+	return file_aipay_iam_v1_telegram_service_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *TelegramBotUsage) GetBotId() int64 {
+	if x != nil {
+		return x.BotId
+	}
+	return 0
+}
+
+func (x *TelegramBotUsage) GetUsers() uint64 {
+	if x != nil {
+		return x.Users
+	}
+	return 0
+}
+
+func (x *TelegramBotUsage) GetExclusiveUsers() uint64 {
+	if x != nil {
+		return x.ExclusiveUsers
+	}
+	return 0
+}
+
+func (x *TelegramBotUsage) GetGroups() uint64 {
+	if x != nil {
+		return x.Groups
+	}
+	return 0
+}
+
+// Counts only active users and accounts. No user or account identities are returned.
+type GetTelegramBotUsageResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// All currently bound users of the role, including those unreachable on the requested bots.
+	BoundUsers uint64 `protobuf:"varint,1,opt,name=bound_users,json=boundUsers,proto3" json:"bound_users,omitempty"`
+	// Bound users who have written privately to at least one requested bot.
+	ReachableUsers uint64 `protobuf:"varint,2,opt,name=reachable_users,json=reachableUsers,proto3" json:"reachable_users,omitempty"`
+	// Bound users who have written privately to at least two requested bots.
+	BackedUpUsers uint64 `protobuf:"varint,3,opt,name=backed_up_users,json=backedUpUsers,proto3" json:"backed_up_users,omitempty"`
+	// One entry per requested ID, in request order. Unseen IDs have zero counts.
+	Bots          []*TelegramBotUsage `protobuf:"bytes,4,rep,name=bots,proto3" json:"bots,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTelegramBotUsageResponse) Reset() {
+	*x = GetTelegramBotUsageResponse{}
+	mi := &file_aipay_iam_v1_telegram_service_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTelegramBotUsageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTelegramBotUsageResponse) ProtoMessage() {}
+
+func (x *GetTelegramBotUsageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_aipay_iam_v1_telegram_service_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTelegramBotUsageResponse.ProtoReflect.Descriptor instead.
+func (*GetTelegramBotUsageResponse) Descriptor() ([]byte, []int) {
+	return file_aipay_iam_v1_telegram_service_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *GetTelegramBotUsageResponse) GetBoundUsers() uint64 {
+	if x != nil {
+		return x.BoundUsers
+	}
+	return 0
+}
+
+func (x *GetTelegramBotUsageResponse) GetReachableUsers() uint64 {
+	if x != nil {
+		return x.ReachableUsers
+	}
+	return 0
+}
+
+func (x *GetTelegramBotUsageResponse) GetBackedUpUsers() uint64 {
+	if x != nil {
+		return x.BackedUpUsers
+	}
+	return 0
+}
+
+func (x *GetTelegramBotUsageResponse) GetBots() []*TelegramBotUsage {
+	if x != nil {
+		return x.Bots
+	}
+	return nil
+}
+
 var File_aipay_iam_v1_telegram_service_proto protoreflect.FileDescriptor
 
 const file_aipay_iam_v1_telegram_service_proto_rawDesc = "" +
@@ -1359,10 +1570,11 @@ const file_aipay_iam_v1_telegram_service_proto_rawDesc = "" +
 	"\btelegram\x18\x01 \x01(\v2 .aipay.iam.v1.TelegramCredentialR\btelegram\"J\n" +
 	"\x17GetGroupBindingResponse\x12\x14\n" +
 	"\x05bound\x18\x01 \x01(\bR\x05bound\x12\x19\n" +
-	"\bis_owner\x18\x02 \x01(\bR\aisOwner\"{\n" +
+	"\bis_owner\x18\x02 \x01(\bR\aisOwner\"\x94\x01\n" +
 	"\x1cAccountNotificationRecipient\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\x03R\x06chatId\x12B\n" +
-	"\x04kind\x18\x02 \x01(\x0e2..aipay.iam.v1.AccountNotificationRecipientKindR\x04kind\"v\n" +
+	"\x04kind\x18\x02 \x01(\x0e2..aipay.iam.v1.AccountNotificationRecipientKindR\x04kind\x12\x17\n" +
+	"\abot_ids\x18\x03 \x03(\x03R\x06botIds\"v\n" +
 	"(ListAccountNotificationRecipientsRequest\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12+\n" +
@@ -1370,11 +1582,26 @@ const file_aipay_iam_v1_telegram_service_proto_rawDesc = "" +
 	")ListAccountNotificationRecipientsResponse\x12J\n" +
 	"\n" +
 	"recipients\x18\x01 \x03(\v2*.aipay.iam.v1.AccountNotificationRecipientR\n" +
-	"recipients*\xb7\x01\n" +
+	"recipients\"b\n" +
+	"\x1aGetTelegramBotUsageRequest\x12+\n" +
+	"\x03bot\x18\x01 \x01(\x0e2\x19.aipay.iam.v1.TelegramBotR\x03bot\x12\x17\n" +
+	"\abot_ids\x18\x02 \x03(\x03R\x06botIds\"\x80\x01\n" +
+	"\x10TelegramBotUsage\x12\x15\n" +
+	"\x06bot_id\x18\x01 \x01(\x03R\x05botId\x12\x14\n" +
+	"\x05users\x18\x02 \x01(\x04R\x05users\x12'\n" +
+	"\x0fexclusive_users\x18\x03 \x01(\x04R\x0eexclusiveUsers\x12\x16\n" +
+	"\x06groups\x18\x04 \x01(\x04R\x06groups\"\xc3\x01\n" +
+	"\x1bGetTelegramBotUsageResponse\x12\x1f\n" +
+	"\vbound_users\x18\x01 \x01(\x04R\n" +
+	"boundUsers\x12'\n" +
+	"\x0freachable_users\x18\x02 \x01(\x04R\x0ereachableUsers\x12&\n" +
+	"\x0fbacked_up_users\x18\x03 \x01(\x04R\rbackedUpUsers\x122\n" +
+	"\x04bots\x18\x04 \x03(\v2\x1e.aipay.iam.v1.TelegramBotUsageR\x04bots*\xb7\x01\n" +
 	" AccountNotificationRecipientKind\x123\n" +
 	"/ACCOUNT_NOTIFICATION_RECIPIENT_KIND_UNSPECIFIED\x10\x00\x12/\n" +
 	"+ACCOUNT_NOTIFICATION_RECIPIENT_KIND_PRIVATE\x10\x01\x12-\n" +
-	")ACCOUNT_NOTIFICATION_RECIPIENT_KIND_GROUP\x10\x022\x9d\t\n" +
+	")ACCOUNT_NOTIFICATION_RECIPIENT_KIND_GROUP\x10\x022\x9c\n" +
+	"\n" +
 	"\x0fTelegramService\x12\\\n" +
 	"\bRegister\x12\x1d.aipay.iam.v1.RegisterRequest\x1a\x1e.aipay.iam.v1.RegisterResponse\"\x11\xc2\xf3\x18\r\n" +
 	"\v\n" +
@@ -1405,6 +1632,9 @@ const file_aipay_iam_v1_telegram_service_proto_rawDesc = "" +
 	"\abackend\x10\x01\x12\xa7\x01\n" +
 	"!ListAccountNotificationRecipients\x126.aipay.iam.v1.ListAccountNotificationRecipientsRequest\x1a7.aipay.iam.v1.ListAccountNotificationRecipientsResponse\"\x11\xc2\xf3\x18\r\n" +
 	"\v\n" +
+	"\abackend\x10\x01\x12}\n" +
+	"\x13GetTelegramBotUsage\x12(.aipay.iam.v1.GetTelegramBotUsageRequest\x1a).aipay.iam.v1.GetTelegramBotUsageResponse\"\x11\xc2\xf3\x18\r\n" +
+	"\v\n" +
 	"\abackend\x10\x01B8Z6github.com/Kaivodev/protobuf/gen/go/aipay/iam/v1;iamv1b\x06proto3"
 
 var (
@@ -1420,7 +1650,7 @@ func file_aipay_iam_v1_telegram_service_proto_rawDescGZIP() []byte {
 }
 
 var file_aipay_iam_v1_telegram_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aipay_iam_v1_telegram_service_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_aipay_iam_v1_telegram_service_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_aipay_iam_v1_telegram_service_proto_goTypes = []any{
 	(AccountNotificationRecipientKind)(0),             // 0: aipay.iam.v1.AccountNotificationRecipientKind
 	(*TelegramBinding)(nil),                           // 1: aipay.iam.v1.TelegramBinding
@@ -1445,60 +1675,67 @@ var file_aipay_iam_v1_telegram_service_proto_goTypes = []any{
 	(*AccountNotificationRecipient)(nil),              // 20: aipay.iam.v1.AccountNotificationRecipient
 	(*ListAccountNotificationRecipientsRequest)(nil),  // 21: aipay.iam.v1.ListAccountNotificationRecipientsRequest
 	(*ListAccountNotificationRecipientsResponse)(nil), // 22: aipay.iam.v1.ListAccountNotificationRecipientsResponse
-	(*timestamppb.Timestamp)(nil),                     // 23: google.protobuf.Timestamp
-	(*TelegramCredential)(nil),                        // 24: aipay.iam.v1.TelegramCredential
-	(*BearerCredential)(nil),                          // 25: aipay.iam.v1.BearerCredential
-	(*UserAuthentication)(nil),                        // 26: aipay.iam.v1.UserAuthentication
-	(TelegramBot)(0),                                  // 27: aipay.iam.v1.TelegramBot
+	(*GetTelegramBotUsageRequest)(nil),                // 23: aipay.iam.v1.GetTelegramBotUsageRequest
+	(*TelegramBotUsage)(nil),                          // 24: aipay.iam.v1.TelegramBotUsage
+	(*GetTelegramBotUsageResponse)(nil),               // 25: aipay.iam.v1.GetTelegramBotUsageResponse
+	(*timestamppb.Timestamp)(nil),                     // 26: google.protobuf.Timestamp
+	(*TelegramCredential)(nil),                        // 27: aipay.iam.v1.TelegramCredential
+	(*BearerCredential)(nil),                          // 28: aipay.iam.v1.BearerCredential
+	(*UserAuthentication)(nil),                        // 29: aipay.iam.v1.UserAuthentication
+	(TelegramBot)(0),                                  // 30: aipay.iam.v1.TelegramBot
 }
 var file_aipay_iam_v1_telegram_service_proto_depIdxs = []int32{
-	23, // 0: aipay.iam.v1.TelegramBinding.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 1: aipay.iam.v1.RegisterRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
+	26, // 0: aipay.iam.v1.TelegramBinding.expires_at:type_name -> google.protobuf.Timestamp
+	27, // 1: aipay.iam.v1.RegisterRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
 	1,  // 2: aipay.iam.v1.RegisterResponse.binding:type_name -> aipay.iam.v1.TelegramBinding
-	25, // 3: aipay.iam.v1.CreateBindingCodeRequest.portal_session:type_name -> aipay.iam.v1.BearerCredential
-	23, // 4: aipay.iam.v1.CreateBindingCodeResponse.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 5: aipay.iam.v1.BindRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
+	28, // 3: aipay.iam.v1.CreateBindingCodeRequest.portal_session:type_name -> aipay.iam.v1.BearerCredential
+	26, // 4: aipay.iam.v1.CreateBindingCodeResponse.expires_at:type_name -> google.protobuf.Timestamp
+	27, // 5: aipay.iam.v1.BindRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
 	1,  // 6: aipay.iam.v1.BindResponse.binding:type_name -> aipay.iam.v1.TelegramBinding
-	26, // 7: aipay.iam.v1.UnbindRequest.authentication:type_name -> aipay.iam.v1.UserAuthentication
-	27, // 8: aipay.iam.v1.UnbindRequest.bot:type_name -> aipay.iam.v1.TelegramBot
-	23, // 9: aipay.iam.v1.UnbindResponse.unbound_at:type_name -> google.protobuf.Timestamp
-	25, // 10: aipay.iam.v1.GetBotBindingRequest.portal_session:type_name -> aipay.iam.v1.BearerCredential
-	27, // 11: aipay.iam.v1.GetBotBindingRequest.bot:type_name -> aipay.iam.v1.TelegramBot
-	23, // 12: aipay.iam.v1.GetBotBindingResponse.bound_at:type_name -> google.protobuf.Timestamp
-	24, // 13: aipay.iam.v1.BeginGroupBindingRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
-	23, // 14: aipay.iam.v1.BeginGroupBindingResponse.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 15: aipay.iam.v1.ConfirmGroupBindingRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
-	24, // 16: aipay.iam.v1.InvalidateGroupBindingRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
-	23, // 17: aipay.iam.v1.InvalidateGroupBindingResponse.invalidated_at:type_name -> google.protobuf.Timestamp
-	24, // 18: aipay.iam.v1.GetGroupBindingRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
+	29, // 7: aipay.iam.v1.UnbindRequest.authentication:type_name -> aipay.iam.v1.UserAuthentication
+	30, // 8: aipay.iam.v1.UnbindRequest.bot:type_name -> aipay.iam.v1.TelegramBot
+	26, // 9: aipay.iam.v1.UnbindResponse.unbound_at:type_name -> google.protobuf.Timestamp
+	28, // 10: aipay.iam.v1.GetBotBindingRequest.portal_session:type_name -> aipay.iam.v1.BearerCredential
+	30, // 11: aipay.iam.v1.GetBotBindingRequest.bot:type_name -> aipay.iam.v1.TelegramBot
+	26, // 12: aipay.iam.v1.GetBotBindingResponse.bound_at:type_name -> google.protobuf.Timestamp
+	27, // 13: aipay.iam.v1.BeginGroupBindingRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
+	26, // 14: aipay.iam.v1.BeginGroupBindingResponse.expires_at:type_name -> google.protobuf.Timestamp
+	27, // 15: aipay.iam.v1.ConfirmGroupBindingRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
+	27, // 16: aipay.iam.v1.InvalidateGroupBindingRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
+	26, // 17: aipay.iam.v1.InvalidateGroupBindingResponse.invalidated_at:type_name -> google.protobuf.Timestamp
+	27, // 18: aipay.iam.v1.GetGroupBindingRequest.telegram:type_name -> aipay.iam.v1.TelegramCredential
 	0,  // 19: aipay.iam.v1.AccountNotificationRecipient.kind:type_name -> aipay.iam.v1.AccountNotificationRecipientKind
-	27, // 20: aipay.iam.v1.ListAccountNotificationRecipientsRequest.bot:type_name -> aipay.iam.v1.TelegramBot
+	30, // 20: aipay.iam.v1.ListAccountNotificationRecipientsRequest.bot:type_name -> aipay.iam.v1.TelegramBot
 	20, // 21: aipay.iam.v1.ListAccountNotificationRecipientsResponse.recipients:type_name -> aipay.iam.v1.AccountNotificationRecipient
-	2,  // 22: aipay.iam.v1.TelegramService.Register:input_type -> aipay.iam.v1.RegisterRequest
-	4,  // 23: aipay.iam.v1.TelegramService.CreateBindingCode:input_type -> aipay.iam.v1.CreateBindingCodeRequest
-	10, // 24: aipay.iam.v1.TelegramService.GetBotBinding:input_type -> aipay.iam.v1.GetBotBindingRequest
-	6,  // 25: aipay.iam.v1.TelegramService.Bind:input_type -> aipay.iam.v1.BindRequest
-	8,  // 26: aipay.iam.v1.TelegramService.Unbind:input_type -> aipay.iam.v1.UnbindRequest
-	12, // 27: aipay.iam.v1.TelegramService.BeginGroupBinding:input_type -> aipay.iam.v1.BeginGroupBindingRequest
-	14, // 28: aipay.iam.v1.TelegramService.ConfirmGroupBinding:input_type -> aipay.iam.v1.ConfirmGroupBindingRequest
-	16, // 29: aipay.iam.v1.TelegramService.InvalidateGroupBinding:input_type -> aipay.iam.v1.InvalidateGroupBindingRequest
-	18, // 30: aipay.iam.v1.TelegramService.GetGroupBinding:input_type -> aipay.iam.v1.GetGroupBindingRequest
-	21, // 31: aipay.iam.v1.TelegramService.ListAccountNotificationRecipients:input_type -> aipay.iam.v1.ListAccountNotificationRecipientsRequest
-	3,  // 32: aipay.iam.v1.TelegramService.Register:output_type -> aipay.iam.v1.RegisterResponse
-	5,  // 33: aipay.iam.v1.TelegramService.CreateBindingCode:output_type -> aipay.iam.v1.CreateBindingCodeResponse
-	11, // 34: aipay.iam.v1.TelegramService.GetBotBinding:output_type -> aipay.iam.v1.GetBotBindingResponse
-	7,  // 35: aipay.iam.v1.TelegramService.Bind:output_type -> aipay.iam.v1.BindResponse
-	9,  // 36: aipay.iam.v1.TelegramService.Unbind:output_type -> aipay.iam.v1.UnbindResponse
-	13, // 37: aipay.iam.v1.TelegramService.BeginGroupBinding:output_type -> aipay.iam.v1.BeginGroupBindingResponse
-	15, // 38: aipay.iam.v1.TelegramService.ConfirmGroupBinding:output_type -> aipay.iam.v1.ConfirmGroupBindingResponse
-	17, // 39: aipay.iam.v1.TelegramService.InvalidateGroupBinding:output_type -> aipay.iam.v1.InvalidateGroupBindingResponse
-	19, // 40: aipay.iam.v1.TelegramService.GetGroupBinding:output_type -> aipay.iam.v1.GetGroupBindingResponse
-	22, // 41: aipay.iam.v1.TelegramService.ListAccountNotificationRecipients:output_type -> aipay.iam.v1.ListAccountNotificationRecipientsResponse
-	32, // [32:42] is the sub-list for method output_type
-	22, // [22:32] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	30, // 22: aipay.iam.v1.GetTelegramBotUsageRequest.bot:type_name -> aipay.iam.v1.TelegramBot
+	24, // 23: aipay.iam.v1.GetTelegramBotUsageResponse.bots:type_name -> aipay.iam.v1.TelegramBotUsage
+	2,  // 24: aipay.iam.v1.TelegramService.Register:input_type -> aipay.iam.v1.RegisterRequest
+	4,  // 25: aipay.iam.v1.TelegramService.CreateBindingCode:input_type -> aipay.iam.v1.CreateBindingCodeRequest
+	10, // 26: aipay.iam.v1.TelegramService.GetBotBinding:input_type -> aipay.iam.v1.GetBotBindingRequest
+	6,  // 27: aipay.iam.v1.TelegramService.Bind:input_type -> aipay.iam.v1.BindRequest
+	8,  // 28: aipay.iam.v1.TelegramService.Unbind:input_type -> aipay.iam.v1.UnbindRequest
+	12, // 29: aipay.iam.v1.TelegramService.BeginGroupBinding:input_type -> aipay.iam.v1.BeginGroupBindingRequest
+	14, // 30: aipay.iam.v1.TelegramService.ConfirmGroupBinding:input_type -> aipay.iam.v1.ConfirmGroupBindingRequest
+	16, // 31: aipay.iam.v1.TelegramService.InvalidateGroupBinding:input_type -> aipay.iam.v1.InvalidateGroupBindingRequest
+	18, // 32: aipay.iam.v1.TelegramService.GetGroupBinding:input_type -> aipay.iam.v1.GetGroupBindingRequest
+	21, // 33: aipay.iam.v1.TelegramService.ListAccountNotificationRecipients:input_type -> aipay.iam.v1.ListAccountNotificationRecipientsRequest
+	23, // 34: aipay.iam.v1.TelegramService.GetTelegramBotUsage:input_type -> aipay.iam.v1.GetTelegramBotUsageRequest
+	3,  // 35: aipay.iam.v1.TelegramService.Register:output_type -> aipay.iam.v1.RegisterResponse
+	5,  // 36: aipay.iam.v1.TelegramService.CreateBindingCode:output_type -> aipay.iam.v1.CreateBindingCodeResponse
+	11, // 37: aipay.iam.v1.TelegramService.GetBotBinding:output_type -> aipay.iam.v1.GetBotBindingResponse
+	7,  // 38: aipay.iam.v1.TelegramService.Bind:output_type -> aipay.iam.v1.BindResponse
+	9,  // 39: aipay.iam.v1.TelegramService.Unbind:output_type -> aipay.iam.v1.UnbindResponse
+	13, // 40: aipay.iam.v1.TelegramService.BeginGroupBinding:output_type -> aipay.iam.v1.BeginGroupBindingResponse
+	15, // 41: aipay.iam.v1.TelegramService.ConfirmGroupBinding:output_type -> aipay.iam.v1.ConfirmGroupBindingResponse
+	17, // 42: aipay.iam.v1.TelegramService.InvalidateGroupBinding:output_type -> aipay.iam.v1.InvalidateGroupBindingResponse
+	19, // 43: aipay.iam.v1.TelegramService.GetGroupBinding:output_type -> aipay.iam.v1.GetGroupBindingResponse
+	22, // 44: aipay.iam.v1.TelegramService.ListAccountNotificationRecipients:output_type -> aipay.iam.v1.ListAccountNotificationRecipientsResponse
+	25, // 45: aipay.iam.v1.TelegramService.GetTelegramBotUsage:output_type -> aipay.iam.v1.GetTelegramBotUsageResponse
+	35, // [35:46] is the sub-list for method output_type
+	24, // [24:35] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_aipay_iam_v1_telegram_service_proto_init() }
@@ -1513,7 +1750,7 @@ func file_aipay_iam_v1_telegram_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aipay_iam_v1_telegram_service_proto_rawDesc), len(file_aipay_iam_v1_telegram_service_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   22,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

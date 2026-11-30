@@ -29,13 +29,14 @@ const (
 	TelegramService_InvalidateGroupBinding_FullMethodName            = "/aipay.iam.v1.TelegramService/InvalidateGroupBinding"
 	TelegramService_GetGroupBinding_FullMethodName                   = "/aipay.iam.v1.TelegramService/GetGroupBinding"
 	TelegramService_ListAccountNotificationRecipients_FullMethodName = "/aipay.iam.v1.TelegramService/ListAccountNotificationRecipients"
+	TelegramService_GetTelegramBotUsage_FullMethodName               = "/aipay.iam.v1.TelegramService/GetTelegramBotUsage"
 )
 
 // TelegramServiceClient is the client API for TelegramService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Backend hosts both bots under its service identity (A116, A149).
+// Backend hosts the bots for both roles under its service identity (A116, A149, A156).
 // IAM checks credentials directly, so no metadata assertion is accepted.
 // Required IDs/messages/timestamps/digests must be present. Reject unknown
 // enum values and reject zero unless explicitly allowed. Never log credentials,
@@ -48,10 +49,11 @@ const (
 // Persist identity/binding/session changes and the result in one transaction.
 // Unknown outcomes retry the original key; do not create a second identity.
 //
-// Sessions, update deduplication heads, group bindings and pending group
-// challenges are scoped to the receiving bot. Only an explicit new /start may
+// Sessions and bindings are shared by bots of the same role. Update deduplication
+// heads and pending group challenges are per bot. A group has at most one active
+// binding per role, fixed on one bot. Only an explicit new /start may
 // reopen a session under IAM policy. Disabled users/accounts always fail.
-// Account disable invalidates group bindings across both bots.
+// Account disable invalidates group bindings across both roles.
 // Group notifications/queries are owner-only; TOTP, API keys and enrollment
 // links always move to PRIVATE. Owner departure invalidates its group promptly.
 type TelegramServiceClient interface {
@@ -66,6 +68,7 @@ type TelegramServiceClient interface {
 	GetGroupBinding(ctx context.Context, in *GetGroupBindingRequest, opts ...grpc.CallOption) (*GetGroupBindingResponse, error)
 	// Backend service identity only. IAM rate-limits by caller.
 	ListAccountNotificationRecipients(ctx context.Context, in *ListAccountNotificationRecipientsRequest, opts ...grpc.CallOption) (*ListAccountNotificationRecipientsResponse, error)
+	GetTelegramBotUsage(ctx context.Context, in *GetTelegramBotUsageRequest, opts ...grpc.CallOption) (*GetTelegramBotUsageResponse, error)
 }
 
 type telegramServiceClient struct {
@@ -176,11 +179,21 @@ func (c *telegramServiceClient) ListAccountNotificationRecipients(ctx context.Co
 	return out, nil
 }
 
+func (c *telegramServiceClient) GetTelegramBotUsage(ctx context.Context, in *GetTelegramBotUsageRequest, opts ...grpc.CallOption) (*GetTelegramBotUsageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTelegramBotUsageResponse)
+	err := c.cc.Invoke(ctx, TelegramService_GetTelegramBotUsage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TelegramServiceServer is the server API for TelegramService service.
 // All implementations must embed UnimplementedTelegramServiceServer
 // for forward compatibility.
 //
-// Backend hosts both bots under its service identity (A116, A149).
+// Backend hosts the bots for both roles under its service identity (A116, A149, A156).
 // IAM checks credentials directly, so no metadata assertion is accepted.
 // Required IDs/messages/timestamps/digests must be present. Reject unknown
 // enum values and reject zero unless explicitly allowed. Never log credentials,
@@ -193,10 +206,11 @@ func (c *telegramServiceClient) ListAccountNotificationRecipients(ctx context.Co
 // Persist identity/binding/session changes and the result in one transaction.
 // Unknown outcomes retry the original key; do not create a second identity.
 //
-// Sessions, update deduplication heads, group bindings and pending group
-// challenges are scoped to the receiving bot. Only an explicit new /start may
+// Sessions and bindings are shared by bots of the same role. Update deduplication
+// heads and pending group challenges are per bot. A group has at most one active
+// binding per role, fixed on one bot. Only an explicit new /start may
 // reopen a session under IAM policy. Disabled users/accounts always fail.
-// Account disable invalidates group bindings across both bots.
+// Account disable invalidates group bindings across both roles.
 // Group notifications/queries are owner-only; TOTP, API keys and enrollment
 // links always move to PRIVATE. Owner departure invalidates its group promptly.
 type TelegramServiceServer interface {
@@ -211,6 +225,7 @@ type TelegramServiceServer interface {
 	GetGroupBinding(context.Context, *GetGroupBindingRequest) (*GetGroupBindingResponse, error)
 	// Backend service identity only. IAM rate-limits by caller.
 	ListAccountNotificationRecipients(context.Context, *ListAccountNotificationRecipientsRequest) (*ListAccountNotificationRecipientsResponse, error)
+	GetTelegramBotUsage(context.Context, *GetTelegramBotUsageRequest) (*GetTelegramBotUsageResponse, error)
 	mustEmbedUnimplementedTelegramServiceServer()
 }
 
@@ -250,6 +265,9 @@ func (UnimplementedTelegramServiceServer) GetGroupBinding(context.Context, *GetG
 }
 func (UnimplementedTelegramServiceServer) ListAccountNotificationRecipients(context.Context, *ListAccountNotificationRecipientsRequest) (*ListAccountNotificationRecipientsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAccountNotificationRecipients not implemented")
+}
+func (UnimplementedTelegramServiceServer) GetTelegramBotUsage(context.Context, *GetTelegramBotUsageRequest) (*GetTelegramBotUsageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetTelegramBotUsage not implemented")
 }
 func (UnimplementedTelegramServiceServer) mustEmbedUnimplementedTelegramServiceServer() {}
 func (UnimplementedTelegramServiceServer) testEmbeddedByValue()                         {}
@@ -452,6 +470,24 @@ func _TelegramService_ListAccountNotificationRecipients_Handler(srv interface{},
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TelegramService_GetTelegramBotUsage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTelegramBotUsageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TelegramServiceServer).GetTelegramBotUsage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TelegramService_GetTelegramBotUsage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TelegramServiceServer).GetTelegramBotUsage(ctx, req.(*GetTelegramBotUsageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TelegramService_ServiceDesc is the grpc.ServiceDesc for TelegramService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -498,6 +534,10 @@ var TelegramService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListAccountNotificationRecipients",
 			Handler:    _TelegramService_ListAccountNotificationRecipients_Handler,
+		},
+		{
+			MethodName: "GetTelegramBotUsage",
+			Handler:    _TelegramService_GetTelegramBotUsage_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

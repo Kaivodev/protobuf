@@ -66,7 +66,7 @@ func TestV0150MessageFields(t *testing.T) {
 		{&paymentv1.PaymentAccessReviewed{}, []protoreflect.Name{"account_id", "business_id", "payment_access_id", "revision_version", "method", "result", "reviewed_at"}},
 		{&paymentv1.ArchivedWork{}, []protoreflect.Name{"kind", "object_type", "object_id", "attempts", "last_error_code", "archived_at", "version"}},
 		{&paymentv1.RequeueArchivedWorkRequest{}, []protoreflect.Name{"idempotency_key", "kind", "object_id", "expected_version", "reason"}},
-		{&iamv1.AccountNotificationRecipient{}, []protoreflect.Name{"chat_id", "kind"}},
+		{&iamv1.AccountNotificationRecipient{}, []protoreflect.Name{"chat_id", "kind", "bot_ids"}},
 		{&ledgerv1.MerchantStatementScope{}, []protoreflect.Name{"kind", "target_id"}},
 		{&ledgerv1.GetMerchantStatementRequest{}, []protoreflect.Name{"business_date", "scope", "account_id"}},
 		{&ledgerv1.ListMerchantStatementsRequest{}, []protoreflect.Name{"scope", "page_size", "page_token"}},

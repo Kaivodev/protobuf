@@ -42,7 +42,8 @@ enum TelegramChatType {
   TELEGRAM_CHAT_TYPE_SUPERGROUP = 3;
 }
 
-// Identifies the Kaivo bot that received the update. During a rolling upgrade,
+// Identifies the role served by the receiving bot. Several bots may serve one role.
+// During a rolling upgrade,
 // IAM reads UNSPECIFIED as MERCHANT for single-bot backends. Current backends
 // always set the bot. A later contract version will reject UNSPECIFIED.
 // IAM rejects unknown values.
@@ -56,23 +57,31 @@ enum TelegramBot {
 // secret validation. Reject sender_chat, anonymous administrators and channels;
 // never infer the sender from forwarded content. These facts and their digest
 // are not an independent Telegram signature or caller-selected user authority.
-// IAM deduplicates update_id per bot and rejects changed facts for the same
-// update. Out-of-order updates cannot overwrite new state. IAM uses only the
-// receiving bot's binding and session. It rejects request bindings whose HTTP
+// The bot field selects the role. All bots of that role share the user's binding
+// and session. Update deduplication, out-of-order fences, group departures and
+// pending group challenges are scoped to the receiving bot. IAM rejects changed
+// facts for the same update and prevents older updates from overwriting newer
+// state. It rejects request bindings whose HTTP
 // path falls outside /bot/ for MERCHANT or /upstream-bot/ for UPSTREAM.
 message TelegramCredential {
-  // Positive Telegram user ID. IAM resolves its global link and per-bot binding.
+  // Positive Telegram user ID. IAM resolves its global link and role binding.
   int64 telegram_user_id = 1;
   // Nonzero signed ID; group IDs can be negative.
   int64 chat_id = 2;
   TelegramChatType chat_type = 3;
-  // Required presence; nonnegative, including valid update ID 0.
+  // Required even for zero. Must be at least zero and less than 2^52.
   optional int64 update_id = 4;
   // Exactly 32 bytes: SHA-256 of the original webhook HTTP body bytes.
   bytes update_body_sha256 = 5;
   // Backend sets this from the webhook route. Each bot has its own route and
   // secret. Never derive it from update content, commands or chat IDs.
   TelegramBot bot = 6;
+  // Positive numeric ID of the receiving Telegram bot. Backend sets it from
+  // the webhook route, never from update content. Each ID belongs to exactly
+  // one role for its lifetime. Zero identifies a backend that predates multiple
+  // bots per role. IAM uses the role's legacy key for zero and rejects zero
+  // once that role's legacy records are sealed. IAM rejects negative IDs.
+  int64 bot_id = 7;
 }
 
 // IAM validates the credential itself. Only a human user's session or unique
