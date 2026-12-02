@@ -380,6 +380,7 @@ const (
 	UpstreamAdminService_RevokePackage_FullMethodName    = "/aipay.upstream.v1.UpstreamAdminService/RevokePackage"
 	UpstreamAdminService_StoreCredentials_FullMethodName = "/aipay.upstream.v1.UpstreamAdminService/StoreCredentials"
 	UpstreamAdminService_GetExchange_FullMethodName      = "/aipay.upstream.v1.UpstreamAdminService/GetExchange"
+	UpstreamAdminService_GetHostInfo_FullMethodName      = "/aipay.upstream.v1.UpstreamAdminService/GetHostInfo"
 )
 
 // UpstreamAdminServiceClient is the client API for UpstreamAdminService service.
@@ -401,6 +402,9 @@ type UpstreamAdminServiceClient interface {
 	StoreCredentials(ctx context.Context, in *StoreCredentialsRequest, opts ...grpc.CallOption) (*StoreCredentialsResponse, error)
 	// Returns evidence only to its original caller. Quarantined records return FailedPrecondition.
 	GetExchange(ctx context.Context, in *GetExchangeRequest, opts ...grpc.CallOption) (*GetExchangeResponse, error)
+	// Read only. Returns the host version, supported generations, every registered
+	// capability with its tier and whether this instance enables it, and the limits.
+	GetHostInfo(ctx context.Context, in *GetHostInfoRequest, opts ...grpc.CallOption) (*GetHostInfoResponse, error)
 }
 
 type upstreamAdminServiceClient struct {
@@ -461,6 +465,16 @@ func (c *upstreamAdminServiceClient) GetExchange(ctx context.Context, in *GetExc
 	return out, nil
 }
 
+func (c *upstreamAdminServiceClient) GetHostInfo(ctx context.Context, in *GetHostInfoRequest, opts ...grpc.CallOption) (*GetHostInfoResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetHostInfoResponse)
+	err := c.cc.Invoke(ctx, UpstreamAdminService_GetHostInfo_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UpstreamAdminServiceServer is the server API for UpstreamAdminService service.
 // All implementations must embed UnimplementedUpstreamAdminServiceServer
 // for forward compatibility.
@@ -480,6 +494,9 @@ type UpstreamAdminServiceServer interface {
 	StoreCredentials(context.Context, *StoreCredentialsRequest) (*StoreCredentialsResponse, error)
 	// Returns evidence only to its original caller. Quarantined records return FailedPrecondition.
 	GetExchange(context.Context, *GetExchangeRequest) (*GetExchangeResponse, error)
+	// Read only. Returns the host version, supported generations, every registered
+	// capability with its tier and whether this instance enables it, and the limits.
+	GetHostInfo(context.Context, *GetHostInfoRequest) (*GetHostInfoResponse, error)
 	mustEmbedUnimplementedUpstreamAdminServiceServer()
 }
 
@@ -504,6 +521,9 @@ func (UnimplementedUpstreamAdminServiceServer) StoreCredentials(context.Context,
 }
 func (UnimplementedUpstreamAdminServiceServer) GetExchange(context.Context, *GetExchangeRequest) (*GetExchangeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetExchange not implemented")
+}
+func (UnimplementedUpstreamAdminServiceServer) GetHostInfo(context.Context, *GetHostInfoRequest) (*GetHostInfoResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetHostInfo not implemented")
 }
 func (UnimplementedUpstreamAdminServiceServer) mustEmbedUnimplementedUpstreamAdminServiceServer() {}
 func (UnimplementedUpstreamAdminServiceServer) testEmbeddedByValue()                              {}
@@ -616,6 +636,24 @@ func _UpstreamAdminService_GetExchange_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UpstreamAdminService_GetHostInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetHostInfoRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UpstreamAdminServiceServer).GetHostInfo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UpstreamAdminService_GetHostInfo_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UpstreamAdminServiceServer).GetHostInfo(ctx, req.(*GetHostInfoRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // UpstreamAdminService_ServiceDesc is the grpc.ServiceDesc for UpstreamAdminService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -642,6 +680,10 @@ var UpstreamAdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetExchange",
 			Handler:    _UpstreamAdminService_GetExchange_Handler,
+		},
+		{
+			MethodName: "GetHostInfo",
+			Handler:    _UpstreamAdminService_GetHostInfo_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

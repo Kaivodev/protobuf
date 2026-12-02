@@ -34,7 +34,7 @@ func TestUpstreamMethods(t *testing.T) {
 		},
 		"UpstreamAdminService": {
 			"ReplayPackage": both, "RegisterPackage": both, "RevokePackage": both,
-			"StoreCredentials": both, "GetExchange": both,
+			"StoreCredentials": both, "GetExchange": both, "GetHostInfo": both,
 		},
 	}
 	if upstreamFile.Services().Len() != len(services) {
@@ -79,7 +79,7 @@ func TestUpstreamMethods(t *testing.T) {
 func TestUpstreamEnums(t *testing.T) {
 	enums := map[protoreflect.Name][]protoreflect.Name{
 		"ExecutionCategory": {"EXECUTION_CATEGORY_UNSPECIFIED", "EXECUTION_CATEGORY_SUCCEEDED", "EXECUTION_CATEGORY_REJECTED", "EXECUTION_CATEGORY_UNKNOWN", "EXECUTION_CATEGORY_NOT_SENT"},
-		"PaymentStatus":     {"PAYMENT_STATUS_UNSPECIFIED", "PAYMENT_STATUS_PENDING", "PAYMENT_STATUS_PAID", "PAYMENT_STATUS_CLOSED", "PAYMENT_STATUS_FAILED", "PAYMENT_STATUS_UNKNOWN"},
+		"PaymentStatus":     {"PAYMENT_STATUS_UNSPECIFIED", "PAYMENT_STATUS_PENDING", "PAYMENT_STATUS_PAID", "PAYMENT_STATUS_CLOSED", "PAYMENT_STATUS_FAILED", "PAYMENT_STATUS_UNKNOWN", "PAYMENT_STATUS_REVERSED"},
 		"RefundStatus":      {"REFUND_STATUS_UNSPECIFIED", "REFUND_STATUS_PENDING", "REFUND_STATUS_SUCCEEDED", "REFUND_STATUS_FAILED", "REFUND_STATUS_UNKNOWN"},
 	}
 	if upstreamFile.Enums().Len() != len(enums) {
@@ -128,6 +128,7 @@ func TestUpstreamMessages(t *testing.T) {
 			{7, "responses", "uint32"},
 			{8, "steps", "uint32"},
 			{9, "upstream_code", "optional string"},
+			{10, "diagnostic_code", "optional string"},
 		},
 		"Money": {
 			{1, "amount", "string"},
@@ -142,6 +143,17 @@ func TestUpstreamMessages(t *testing.T) {
 			{2, "headers", "repeated " + pkg + "HttpHeader"},
 			{3, "body", "bytes"},
 		},
+		"Attribute": {
+			{1, "name", "string"},
+			{2, "value", "string"},
+		},
+		"OrderFacts": {
+			{1, "created_at", "google.protobuf.Timestamp"},
+			{2, "pay_before", "google.protobuf.Timestamp"},
+			{3, "upstream_id", "optional string"},
+			{4, "references", "repeated " + pkg + "Attribute"},
+			{5, "facts", "repeated " + pkg + "Attribute"},
+		},
 		"CreatePaymentInput": {
 			{1, "order_id", "string"},
 			{2, "money", pkg + "Money"},
@@ -151,15 +163,25 @@ func TestUpstreamMessages(t *testing.T) {
 			{6, "instruction", "optional string"},
 			{7, "client_ip", "optional string"},
 			{8, "device", "optional string"},
+			{9, "intent", "optional string"},
+			{10, "attributes", "repeated " + pkg + "Attribute"},
+			{11, "order_facts", pkg + "OrderFacts"},
 		},
 		"PaymentInput": {
 			{1, "order_id", "string"},
 			{2, "money", pkg + "Money"},
+			{3, "order_facts", pkg + "OrderFacts"},
 		},
 		"RefundInput": {
 			{1, "order_id", "string"},
 			{2, "refund_id", "string"},
 			{3, "money", pkg + "Money"},
+			{4, "order_facts", pkg + "OrderFacts"},
+			{5, "total", pkg + "Money"},
+			{6, "reason", "optional string"},
+			{7, "callback_url", "optional string"},
+			{8, "attributes", "repeated " + pkg + "Attribute"},
+			{9, "upstream_refund_id", "optional string"},
 		},
 		"CallbackPayload": {
 			{1, "method", "string"},
@@ -167,11 +189,26 @@ func TestUpstreamMessages(t *testing.T) {
 			{3, "headers", "repeated " + pkg + "HttpHeader"},
 			{4, "body", "bytes"},
 			{5, "source_ip", "optional string"},
+			{6, "path_suffix", "optional string"},
 		},
 		"VerifyCallbackInput": {
 			{1, "order_id", "string"},
 			{2, "money", pkg + "Money"},
 			{3, "raw", pkg + "CallbackPayload"},
+			{4, "order_facts", pkg + "OrderFacts"},
+			{5, "wire_id", "optional string"},
+		},
+		"Movement": {
+			{1, "id", "optional string"},
+			{2, "kind", "string"},
+			{3, "money", pkg + "Money"},
+			{4, "final", "bool"},
+			{5, "occurred_at", "google.protobuf.Timestamp"},
+		},
+		"Instruction": {
+			{1, "kind", "string"},
+			{2, "value", "string"},
+			{3, "fields", "repeated " + pkg + "Attribute"},
 		},
 		"PaymentOutput": {
 			{1, "order_id", "string"},
@@ -182,6 +219,11 @@ func TestUpstreamMessages(t *testing.T) {
 			{6, "qrcode", "optional string"},
 			{7, "paid_at", "google.protobuf.Timestamp"},
 			{8, "expires_at", "google.protobuf.Timestamp"},
+			{9, "references", "repeated " + pkg + "Attribute"},
+			{10, "movements", "repeated " + pkg + "Movement"},
+			{11, "binding", "string"},
+			{12, "instruction", pkg + "Instruction"},
+			{13, "facts", "repeated " + pkg + "Attribute"},
 		},
 		"RefundOutput": {
 			{1, "order_id", "string"},
@@ -189,9 +231,14 @@ func TestUpstreamMessages(t *testing.T) {
 			{3, "upstream_refund_id", "string"},
 			{4, "money", pkg + "Money"},
 			{5, "status", pkg + "RefundStatus"},
+			{6, "total", pkg + "Money"},
+			{7, "succeeded_at", "google.protobuf.Timestamp"},
+			{8, "binding", "string"},
+			{9, "facts", "repeated " + pkg + "Attribute"},
 		},
 		"RouteCallbackOutput": {
 			{1, "order_id", "string"},
+			{2, "wire_id", "optional string"},
 		},
 		"CallbackOutput": {
 			{1, "event_id", "string"},
@@ -279,8 +326,43 @@ func TestUpstreamMessages(t *testing.T) {
 		"ReplayPackageRequest": {
 			{1, "package", pkg + "PluginPackage"},
 		},
+		"PackageDescriptor": {
+			{1, "abi_version", "uint32"},
+			{2, "abi_rc", "optional uint32"},
+			{3, "type", "string"},
+			{4, "code", "string"},
+			{5, "version", "string"},
+			{6, "operations", "repeated string"},
+			{7, "requires", "repeated string"},
+			{8, "endpoints", "repeated " + pkg + "DescriptorEndpoint"},
+			{9, "credentials", "repeated " + pkg + "CredentialKind"},
+			{10, "secret_placements", "repeated " + pkg + "DescriptorSecretPlacement"},
+			{11, "attributes", "repeated " + pkg + "DescriptorAttribute"},
+			{12, "callback_headers", "repeated string"},
+			{13, "resource_class", "string"},
+			{14, "critical", "repeated string"},
+		},
+		"DescriptorEndpoint": {
+			{1, "name", "string"},
+			{2, "source", "string"},
+			{3, "value", "string"},
+			{4, "hosts", "repeated string"},
+		},
+		"DescriptorSecretPlacement": {
+			{1, "location", "string"},
+			{2, "target", "string"},
+			{3, "credential", "string"},
+			{4, "transform_steps", "uint32"},
+		},
+		"DescriptorAttribute": {
+			{1, "name", "string"},
+			{2, "type", "string"},
+			{3, "required", "bool"},
+			{4, "privacy", "string"},
+		},
 		"ReplayPackageResponse": {
 			{1, "digests", pkg + "PackageDigests"},
+			{2, "descriptor", pkg + "PackageDescriptor"},
 		},
 		"RegisterPackageRequest": {
 			{1, "idempotency_key", "string"},
@@ -306,6 +388,11 @@ func TestUpstreamMessages(t *testing.T) {
 			{2, "channel_account_id", "string"},
 			{3, "channel_code", "string"},
 			{4, "credentials_json", "bytes"},
+			{5, "kinds", "repeated " + pkg + "CredentialKind"},
+		},
+		"CredentialKind": {
+			{1, "name", "string"},
+			{2, "kind", "string"},
 		},
 		"StoreCredentialsResponse": {
 			{1, "credentials_ref", "string"},
@@ -318,6 +405,35 @@ func TestUpstreamMessages(t *testing.T) {
 			{1, "exchange_id", "string"},
 			{2, "canonical_record", "bytes"},
 			{3, "evidence_sha256", "bytes"},
+		},
+		"GetHostInfoRequest": {},
+		"GetHostInfoResponse": {
+			{1, "gateway_version", "string"},
+			{2, "role", "string"},
+			{3, "mode", "string"},
+			{4, "abi_versions", "repeated uint32"},
+			{5, "abi_rc", "optional uint32"},
+			{6, "interfaces", "repeated string"},
+			{7, "capabilities", "repeated " + pkg + "HostCapability"},
+			{8, "limits", pkg + "HostLimits"},
+		},
+		"HostCapability": {
+			{1, "name", "string"},
+			{2, "tier", "string"},
+			{3, "risk", "string"},
+			{4, "enabled", "bool"},
+			{5, "reviewed", "bool"},
+		},
+		"HostLimits": {
+			{1, "requests_per_operation", "uint32"},
+			{2, "steps_per_operation", "uint32"},
+			{3, "request_body_bytes", "uint32"},
+			{4, "response_body_bytes", "uint32"},
+			{5, "header_bytes", "uint32"},
+			{6, "request_timeout_ms", "uint32"},
+			{7, "operation_timeout_ms", "uint32"},
+			{8, "manifest_bytes", "uint32"},
+			{9, "component_bytes", "uint32"},
 		},
 	}
 	if upstreamFile.Messages().Len() != len(messages) {
