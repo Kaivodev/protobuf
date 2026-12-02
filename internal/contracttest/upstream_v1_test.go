@@ -352,7 +352,11 @@ func TestUpstreamMessages(t *testing.T) {
 			{1, "location", "string"},
 			{2, "target", "string"},
 			{3, "credential", "string"},
-			{4, "transform_steps", "uint32"},
+			{4, "transform", "repeated " + pkg + "TransformStep"},
+		},
+		"TransformStep": {
+			{1, "digest", "string"},
+			{2, "encoding", "string"},
 		},
 		"DescriptorAttribute": {
 			{1, "name", "string"},
@@ -429,11 +433,22 @@ func TestUpstreamMessages(t *testing.T) {
 			{2, "steps_per_operation", "uint32"},
 			{3, "request_body_bytes", "uint32"},
 			{4, "response_body_bytes", "uint32"},
-			{5, "header_bytes", "uint32"},
+			{5, "response_header_bytes", "uint32"},
 			{6, "request_timeout_ms", "uint32"},
 			{7, "operation_timeout_ms", "uint32"},
 			{8, "manifest_bytes", "uint32"},
 			{9, "component_bytes", "uint32"},
+			{10, "url_bytes", "uint32"},
+			{11, "step_io_bytes", "uint32"},
+			{12, "callback_query_bytes", "uint32"},
+			{13, "callback_body_bytes", "uint32"},
+			{14, "resource_classes", "repeated " + pkg + "ResourceClassLimits"},
+		},
+		"ResourceClassLimits": {
+			{1, "name", "string"},
+			{2, "fuel_per_step", "uint64"},
+			{3, "step_wall_ms", "uint32"},
+			{4, "memory_bytes", "uint64"},
 		},
 	}
 	if upstreamFile.Messages().Len() != len(messages) {

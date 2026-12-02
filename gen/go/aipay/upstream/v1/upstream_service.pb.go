@@ -654,20 +654,22 @@ func (x *Attribute) GetValue() string {
 }
 
 // Order facts the owner persisted, sent with every operation on an order (ABI v4).
-// Absent means the owner does not supply them: the gateway keeps the v3 behaviour,
-// and a lazy_create package returns NOT_SENT with order_facts_unavailable.
-// The gateway rejects the message for ABI v3 packages.
+// Absent means the owner does not supply them: a lazy_create package then returns
+// NOT_SENT with order_facts_unavailable. Ignored for ABI v3 packages, so an owner may
+// send them regardless of the generation.
 type OrderFacts struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Required. When the owner persisted the create dispatch, UTC with nanoseconds.
 	// The same value accompanies every later operation on the order.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// When the payment instruction expires. Required on QueryPayment and ClosePayment
-	// for lazy_create packages.
+	// When the payment instruction expires. Required for lazy_create packages on
+	// QueryPayment, ClosePayment and VerifyCallback.
 	PayBefore *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=pay_before,json=payBefore,proto3" json:"pay_before,omitempty"`
 	// Upstream number once known. Immutable after the owner first records it.
+	// Rejected on CreatePayment.
 	UpstreamId *string `protobuf:"bytes,3,opt,name=upstream_id,json=upstreamId,proto3,oneof" json:"upstream_id,omitempty"`
 	// Public references once known, at most 4, each 1 to 128 visible ASCII bytes. Not secret.
+	// Rejected on CreatePayment.
 	References []*Attribute `protobuf:"bytes,4,rep,name=references,proto3" json:"references,omitempty"`
 	// Other registered order facts.
 	Facts         []*Attribute `protobuf:"bytes,5,rep,name=facts,proto3" json:"facts,omitempty"`
@@ -744,6 +746,8 @@ func (x *OrderFacts) GetFacts() []*Attribute {
 // a payment. Never log either value. Retain them only in the evidence for this
 // exchange. Until UG-6, the gateway uses its v0.17.0 contract copy and rejects
 // requests containing either field as unknown.
+// For an ABI v3 package the gateway returns NOT_SENT when intent is not "sale" or
+// attributes is not empty.
 type CreatePaymentInput struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	OrderId     string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
@@ -766,7 +770,7 @@ type CreatePaymentInput struct {
 	// The owner fills them from order facts and never forwards arbitrary merchant keys.
 	// A name that is also given by client_ip or device must carry the same value.
 	Attributes []*Attribute `protobuf:"bytes,10,rep,name=attributes,proto3" json:"attributes,omitempty"`
-	// Order facts. On create, upstream_id and references are absent.
+	// Order facts. On create, upstream_id and references are rejected.
 	OrderFacts    *OrderFacts `protobuf:"bytes,11,opt,name=order_facts,json=orderFacts,proto3" json:"order_facts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -942,6 +946,8 @@ func (x *PaymentInput) GetOrderFacts() *OrderFacts {
 // RefundInput serves Refund and QueryRefund. reason, callback_url and attributes
 // are for Refund only, and upstream_refund_id is for QueryRefund only: the gateway
 // rejects a request that sets one of them on the other method.
+// For an ABI v3 package the gateway returns NOT_SENT when total differs from money
+// (v3 refunds in full) or reason, callback_url, attributes or upstream_refund_id is set.
 type RefundInput struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	OrderId  string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
@@ -949,7 +955,8 @@ type RefundInput struct {
 	// This refund. Positive, at most total, same currency.
 	Money      *Money      `protobuf:"bytes,3,opt,name=money,proto3" json:"money,omitempty"`
 	OrderFacts *OrderFacts `protobuf:"bytes,4,opt,name=order_facts,json=orderFacts,proto3" json:"order_facts,omitempty"`
-	// Original order total. Absent means money, a full refund, as before.
+	// Original order amount. The gateway also uses it as the order amount.
+	// Absent means money, a full refund, as before.
 	Total       *Money       `protobuf:"bytes,5,opt,name=total,proto3" json:"total,omitempty"`
 	Reason      *string      `protobuf:"bytes,6,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
 	CallbackUrl *string      `protobuf:"bytes,7,opt,name=callback_url,json=callbackUrl,proto3,oneof" json:"callback_url,omitempty"`
@@ -1146,7 +1153,8 @@ type VerifyCallbackInput struct {
 	Raw        *CallbackPayload       `protobuf:"bytes,3,opt,name=raw,proto3" json:"raw,omitempty"`
 	OrderFacts *OrderFacts            `protobuf:"bytes,4,opt,name=order_facts,json=orderFacts,proto3" json:"order_facts,omitempty"`
 	// ABI v4: RouteCallbackOutput.wire_id passed back unchanged. The owner never derives it
-	// from order_id. Absent for ABI v3 packages and for packages that route by address.
+	// from order_id. Absent for packages that route by address. An ABI v3 package
+	// returns NOT_SENT when it is set.
 	WireId        *string `protobuf:"bytes,5,opt,name=wire_id,json=wireId,proto3,oneof" json:"wire_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1382,7 +1390,8 @@ type PaymentOutput struct {
 	// Movements, at most 64 (ABI v4).
 	Movements []*Movement `protobuf:"bytes,10,rep,name=movements,proto3" json:"movements,omitempty"`
 	// ABI v4 registered binding: "order-id" when the gateway found the merchant order
-	// number it derived in a 2xx response body of this operation, else "reference" or "none".
+	// number it derived in this operation's evidence (a 2xx response body, or plaintext
+	// opened with a key that cannot leave the host), else "reference" or "none".
 	// Empty for ABI v3 packages, which keep their existing rules.
 	Binding string `protobuf:"bytes,11,opt,name=binding,proto3" json:"binding,omitempty"`
 	// At most one, only with PENDING (ABI v4). A PENDING result may have none yet.
@@ -1526,7 +1535,10 @@ type RefundOutput struct {
 	Total *Money `protobuf:"bytes,6,opt,name=total,proto3" json:"total,omitempty"`
 	// Only with SUCCEEDED. UTC timestamp with nanosecond precision.
 	SucceededAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=succeeded_at,json=succeededAt,proto3" json:"succeeded_at,omitempty"`
-	// ABI v4 registered binding: "refund-id", "reference" or "none". Empty for ABI v3.
+	// ABI v4 registered binding: "refund-id" when the gateway found the merchant refund
+	// number it derived in this operation's evidence (a 2xx response body, or plaintext
+	// opened with a key that cannot leave the host), else "reference" or "none".
+	// Empty for ABI v3.
 	Binding string `protobuf:"bytes,8,opt,name=binding,proto3" json:"binding,omitempty"`
 	// Registered refund facts (ABI v4).
 	Facts         []*Attribute `protobuf:"bytes,9,rep,name=facts,proto3" json:"facts,omitempty"`
@@ -2771,6 +2783,9 @@ func (x *ReplayPackageRequest) GetPackage() *PluginPackage {
 
 // A display summary of the manifest for administrators. Approval still binds the
 // original manifest bytes and the three digests, never this message.
+// For an ABI v3 package only abi_version (3), type, code, version, operations (from
+// the v3 capabilities), credentials (secret names, empty kind) and callback_headers
+// are set.
 type PackageDescriptor struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	AbiVersion uint32                 `protobuf:"varint,1,opt,name=abi_version,json=abiVersion,proto3" json:"abi_version,omitempty"`
@@ -3003,10 +3018,10 @@ type DescriptorSecretPlacement struct {
 	// Header name, field name or JSON pointer.
 	Target     string `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
 	Credential string `protobuf:"bytes,3,opt,name=credential,proto3" json:"credential,omitempty"`
-	// Number of digest steps applied before placement; 0 places the credential itself.
-	TransformSteps uint32 `protobuf:"varint,4,opt,name=transform_steps,json=transformSteps,proto3" json:"transform_steps,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Digest steps applied in order before placement. Empty places the credential itself.
+	Transform     []*TransformStep `protobuf:"bytes,4,rep,name=transform,proto3" json:"transform,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DescriptorSecretPlacement) Reset() {
@@ -3060,11 +3075,65 @@ func (x *DescriptorSecretPlacement) GetCredential() string {
 	return ""
 }
 
-func (x *DescriptorSecretPlacement) GetTransformSteps() uint32 {
+func (x *DescriptorSecretPlacement) GetTransform() []*TransformStep {
 	if x != nil {
-		return x.TransformSteps
+		return x.Transform
 	}
-	return 0
+	return nil
+}
+
+type TransformStep struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Registered digest algorithm, such as "md5" or "sha256".
+	Digest string `protobuf:"bytes,1,opt,name=digest,proto3" json:"digest,omitempty"`
+	// "raw" (intermediate steps only), "hex", "hex-upper", "base64" or "base64url".
+	Encoding      string `protobuf:"bytes,2,opt,name=encoding,proto3" json:"encoding,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransformStep) Reset() {
+	*x = TransformStep{}
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransformStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransformStep) ProtoMessage() {}
+
+func (x *TransformStep) ProtoReflect() protoreflect.Message {
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransformStep.ProtoReflect.Descriptor instead.
+func (*TransformStep) Descriptor() ([]byte, []int) {
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *TransformStep) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+func (x *TransformStep) GetEncoding() string {
+	if x != nil {
+		return x.Encoding
+	}
+	return ""
 }
 
 type DescriptorAttribute struct {
@@ -3080,7 +3149,7 @@ type DescriptorAttribute struct {
 
 func (x *DescriptorAttribute) Reset() {
 	*x = DescriptorAttribute{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[40]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3092,7 +3161,7 @@ func (x *DescriptorAttribute) String() string {
 func (*DescriptorAttribute) ProtoMessage() {}
 
 func (x *DescriptorAttribute) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[40]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3105,7 +3174,7 @@ func (x *DescriptorAttribute) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescriptorAttribute.ProtoReflect.Descriptor instead.
 func (*DescriptorAttribute) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{40}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *DescriptorAttribute) GetName() string {
@@ -3146,7 +3215,7 @@ type ReplayPackageResponse struct {
 
 func (x *ReplayPackageResponse) Reset() {
 	*x = ReplayPackageResponse{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[41]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3158,7 +3227,7 @@ func (x *ReplayPackageResponse) String() string {
 func (*ReplayPackageResponse) ProtoMessage() {}
 
 func (x *ReplayPackageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[41]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3171,7 +3240,7 @@ func (x *ReplayPackageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplayPackageResponse.ProtoReflect.Descriptor instead.
 func (*ReplayPackageResponse) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{41}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ReplayPackageResponse) GetDigests() *PackageDigests {
@@ -3200,7 +3269,7 @@ type RegisterPackageRequest struct {
 
 func (x *RegisterPackageRequest) Reset() {
 	*x = RegisterPackageRequest{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[42]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3212,7 +3281,7 @@ func (x *RegisterPackageRequest) String() string {
 func (*RegisterPackageRequest) ProtoMessage() {}
 
 func (x *RegisterPackageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[42]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3225,7 +3294,7 @@ func (x *RegisterPackageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterPackageRequest.ProtoReflect.Descriptor instead.
 func (*RegisterPackageRequest) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{42}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RegisterPackageRequest) GetIdempotencyKey() string {
@@ -3266,7 +3335,7 @@ type RegisterPackageResponse struct {
 
 func (x *RegisterPackageResponse) Reset() {
 	*x = RegisterPackageResponse{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[43]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3278,7 +3347,7 @@ func (x *RegisterPackageResponse) String() string {
 func (*RegisterPackageResponse) ProtoMessage() {}
 
 func (x *RegisterPackageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[43]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3291,7 +3360,7 @@ func (x *RegisterPackageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterPackageResponse.ProtoReflect.Descriptor instead.
 func (*RegisterPackageResponse) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{43}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *RegisterPackageResponse) GetDigests() *PackageDigests {
@@ -3319,7 +3388,7 @@ type RevokePackageRequest struct {
 
 func (x *RevokePackageRequest) Reset() {
 	*x = RevokePackageRequest{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[44]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3331,7 +3400,7 @@ func (x *RevokePackageRequest) String() string {
 func (*RevokePackageRequest) ProtoMessage() {}
 
 func (x *RevokePackageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[44]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3344,7 +3413,7 @@ func (x *RevokePackageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokePackageRequest.ProtoReflect.Descriptor instead.
 func (*RevokePackageRequest) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{44}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *RevokePackageRequest) GetIdempotencyKey() string {
@@ -3379,7 +3448,7 @@ type RevokePackageResponse struct {
 
 func (x *RevokePackageResponse) Reset() {
 	*x = RevokePackageResponse{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[45]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3391,7 +3460,7 @@ func (x *RevokePackageResponse) String() string {
 func (*RevokePackageResponse) ProtoMessage() {}
 
 func (x *RevokePackageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[45]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3404,7 +3473,7 @@ func (x *RevokePackageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokePackageResponse.ProtoReflect.Descriptor instead.
 func (*RevokePackageResponse) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{45}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RevokePackageResponse) GetPackageSha256() []byte {
@@ -3433,7 +3502,7 @@ type CredentialKind struct {
 
 func (x *CredentialKind) Reset() {
 	*x = CredentialKind{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[46]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3445,7 +3514,7 @@ func (x *CredentialKind) String() string {
 func (*CredentialKind) ProtoMessage() {}
 
 func (x *CredentialKind) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[46]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3458,7 +3527,7 @@ func (x *CredentialKind) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialKind.ProtoReflect.Descriptor instead.
 func (*CredentialKind) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{46}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *CredentialKind) GetName() string {
@@ -3491,7 +3560,7 @@ type StoreCredentialsRequest struct {
 
 func (x *StoreCredentialsRequest) Reset() {
 	*x = StoreCredentialsRequest{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[47]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3503,7 +3572,7 @@ func (x *StoreCredentialsRequest) String() string {
 func (*StoreCredentialsRequest) ProtoMessage() {}
 
 func (x *StoreCredentialsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[47]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3516,7 +3585,7 @@ func (x *StoreCredentialsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoreCredentialsRequest.ProtoReflect.Descriptor instead.
 func (*StoreCredentialsRequest) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{47}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *StoreCredentialsRequest) GetIdempotencyKey() string {
@@ -3564,7 +3633,7 @@ type StoreCredentialsResponse struct {
 
 func (x *StoreCredentialsResponse) Reset() {
 	*x = StoreCredentialsResponse{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[48]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3576,7 +3645,7 @@ func (x *StoreCredentialsResponse) String() string {
 func (*StoreCredentialsResponse) ProtoMessage() {}
 
 func (x *StoreCredentialsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[48]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3589,7 +3658,7 @@ func (x *StoreCredentialsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoreCredentialsResponse.ProtoReflect.Descriptor instead.
 func (*StoreCredentialsResponse) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{48}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *StoreCredentialsResponse) GetCredentialsRef() string {
@@ -3615,7 +3684,7 @@ type GetExchangeRequest struct {
 
 func (x *GetExchangeRequest) Reset() {
 	*x = GetExchangeRequest{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[49]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3627,7 +3696,7 @@ func (x *GetExchangeRequest) String() string {
 func (*GetExchangeRequest) ProtoMessage() {}
 
 func (x *GetExchangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[49]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3640,7 +3709,7 @@ func (x *GetExchangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetExchangeRequest.ProtoReflect.Descriptor instead.
 func (*GetExchangeRequest) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{49}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *GetExchangeRequest) GetExchangeId() string {
@@ -3661,7 +3730,7 @@ type GetExchangeResponse struct {
 
 func (x *GetExchangeResponse) Reset() {
 	*x = GetExchangeResponse{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[50]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3673,7 +3742,7 @@ func (x *GetExchangeResponse) String() string {
 func (*GetExchangeResponse) ProtoMessage() {}
 
 func (x *GetExchangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[50]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3686,7 +3755,7 @@ func (x *GetExchangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetExchangeResponse.ProtoReflect.Descriptor instead.
 func (*GetExchangeResponse) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{50}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetExchangeResponse) GetExchangeId() string {
@@ -3718,7 +3787,7 @@ type GetHostInfoRequest struct {
 
 func (x *GetHostInfoRequest) Reset() {
 	*x = GetHostInfoRequest{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[51]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3730,7 +3799,7 @@ func (x *GetHostInfoRequest) String() string {
 func (*GetHostInfoRequest) ProtoMessage() {}
 
 func (x *GetHostInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[51]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3743,7 +3812,7 @@ func (x *GetHostInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetHostInfoRequest.ProtoReflect.Descriptor instead.
 func (*GetHostInfoRequest) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{51}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{52}
 }
 
 type GetHostInfoResponse struct {
@@ -3758,7 +3827,8 @@ type GetHostInfoResponse struct {
 	AbiVersions []uint32 `protobuf:"varint,4,rep,packed,name=abi_versions,json=abiVersions,proto3" json:"abi_versions,omitempty"`
 	// Release-candidate number the host accepts for the unfrozen generation. Absent once frozen.
 	AbiRc *uint32 `protobuf:"varint,5,opt,name=abi_rc,json=abiRc,proto3,oneof" json:"abi_rc,omitempty"`
-	// WIT packages the host links, such as "kaivo:upstream@4.0.0-rc.1".
+	// WIT packages the host links, such as "kaivo:upstream@4.0.0-rc.1" and
+	// "kaivo:crypto@1.0.0-rc.1".
 	Interfaces []string `protobuf:"bytes,6,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
 	// Every registered capability in name order.
 	Capabilities  []*HostCapability `protobuf:"bytes,7,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
@@ -3769,7 +3839,7 @@ type GetHostInfoResponse struct {
 
 func (x *GetHostInfoResponse) Reset() {
 	*x = GetHostInfoResponse{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[52]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3781,7 +3851,7 @@ func (x *GetHostInfoResponse) String() string {
 func (*GetHostInfoResponse) ProtoMessage() {}
 
 func (x *GetHostInfoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[52]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3794,7 +3864,7 @@ func (x *GetHostInfoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetHostInfoResponse.ProtoReflect.Descriptor instead.
 func (*GetHostInfoResponse) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{52}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetHostInfoResponse) GetGatewayVersion() string {
@@ -3859,9 +3929,10 @@ type HostCapability struct {
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// "implemented", "stub" or "reserved".
 	Tier string `protobuf:"bytes,2,opt,name=tier,proto3" json:"tier,omitempty"`
-	// Registered risk level, such as "R2".
+	// Registered risk level: "R0" to "R3".
 	Risk string `protobuf:"bytes,3,opt,name=risk,proto3" json:"risk,omitempty"`
-	// Effective on this instance: implemented and listed in enabled_capabilities.
+	// Effective on this instance: implemented, and listed in enabled_capabilities or,
+	// when that is unset, in the default list.
 	Enabled bool `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// The registry holds a review record, or the capability is a frozen generation.
 	Reviewed      bool `protobuf:"varint,5,opt,name=reviewed,proto3" json:"reviewed,omitempty"`
@@ -3871,7 +3942,7 @@ type HostCapability struct {
 
 func (x *HostCapability) Reset() {
 	*x = HostCapability{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[53]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3883,7 +3954,7 @@ func (x *HostCapability) String() string {
 func (*HostCapability) ProtoMessage() {}
 
 func (x *HostCapability) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[53]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3896,7 +3967,7 @@ func (x *HostCapability) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostCapability.ProtoReflect.Descriptor instead.
 func (*HostCapability) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{53}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *HostCapability) GetName() string {
@@ -3934,24 +4005,33 @@ func (x *HostCapability) GetReviewed() bool {
 	return false
 }
 
+// Limits of this host. Values come from the host's constants.
 type HostLimits struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	RequestsPerOperation uint32                 `protobuf:"varint,1,opt,name=requests_per_operation,json=requestsPerOperation,proto3" json:"requests_per_operation,omitempty"`
 	StepsPerOperation    uint32                 `protobuf:"varint,2,opt,name=steps_per_operation,json=stepsPerOperation,proto3" json:"steps_per_operation,omitempty"`
 	RequestBodyBytes     uint32                 `protobuf:"varint,3,opt,name=request_body_bytes,json=requestBodyBytes,proto3" json:"request_body_bytes,omitempty"`
 	ResponseBodyBytes    uint32                 `protobuf:"varint,4,opt,name=response_body_bytes,json=responseBodyBytes,proto3" json:"response_body_bytes,omitempty"`
-	HeaderBytes          uint32                 `protobuf:"varint,5,opt,name=header_bytes,json=headerBytes,proto3" json:"header_bytes,omitempty"`
-	RequestTimeoutMs     uint32                 `protobuf:"varint,6,opt,name=request_timeout_ms,json=requestTimeoutMs,proto3" json:"request_timeout_ms,omitempty"`
-	OperationTimeoutMs   uint32                 `protobuf:"varint,7,opt,name=operation_timeout_ms,json=operationTimeoutMs,proto3" json:"operation_timeout_ms,omitempty"`
-	ManifestBytes        uint32                 `protobuf:"varint,8,opt,name=manifest_bytes,json=manifestBytes,proto3" json:"manifest_bytes,omitempty"`
-	ComponentBytes       uint32                 `protobuf:"varint,9,opt,name=component_bytes,json=componentBytes,proto3" json:"component_bytes,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	ResponseHeaderBytes  uint32                 `protobuf:"varint,5,opt,name=response_header_bytes,json=responseHeaderBytes,proto3" json:"response_header_bytes,omitempty"`
+	// One HTTP request.
+	RequestTimeoutMs uint32 `protobuf:"varint,6,opt,name=request_timeout_ms,json=requestTimeoutMs,proto3" json:"request_timeout_ms,omitempty"`
+	// One whole operation.
+	OperationTimeoutMs uint32 `protobuf:"varint,7,opt,name=operation_timeout_ms,json=operationTimeoutMs,proto3" json:"operation_timeout_ms,omitempty"`
+	ManifestBytes      uint32 `protobuf:"varint,8,opt,name=manifest_bytes,json=manifestBytes,proto3" json:"manifest_bytes,omitempty"`
+	ComponentBytes     uint32 `protobuf:"varint,9,opt,name=component_bytes,json=componentBytes,proto3" json:"component_bytes,omitempty"`
+	UrlBytes           uint32 `protobuf:"varint,10,opt,name=url_bytes,json=urlBytes,proto3" json:"url_bytes,omitempty"`
+	// Input and output of one sandbox step, each.
+	StepIoBytes        uint32                 `protobuf:"varint,11,opt,name=step_io_bytes,json=stepIoBytes,proto3" json:"step_io_bytes,omitempty"`
+	CallbackQueryBytes uint32                 `protobuf:"varint,12,opt,name=callback_query_bytes,json=callbackQueryBytes,proto3" json:"callback_query_bytes,omitempty"`
+	CallbackBodyBytes  uint32                 `protobuf:"varint,13,opt,name=callback_body_bytes,json=callbackBodyBytes,proto3" json:"callback_body_bytes,omitempty"`
+	ResourceClasses    []*ResourceClassLimits `protobuf:"bytes,14,rep,name=resource_classes,json=resourceClasses,proto3" json:"resource_classes,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *HostLimits) Reset() {
 	*x = HostLimits{}
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[54]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3963,7 +4043,7 @@ func (x *HostLimits) String() string {
 func (*HostLimits) ProtoMessage() {}
 
 func (x *HostLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[54]
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3976,7 +4056,7 @@ func (x *HostLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostLimits.ProtoReflect.Descriptor instead.
 func (*HostLimits) Descriptor() ([]byte, []int) {
-	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{54}
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *HostLimits) GetRequestsPerOperation() uint32 {
@@ -4007,9 +4087,9 @@ func (x *HostLimits) GetResponseBodyBytes() uint32 {
 	return 0
 }
 
-func (x *HostLimits) GetHeaderBytes() uint32 {
+func (x *HostLimits) GetResponseHeaderBytes() uint32 {
 	if x != nil {
-		return x.HeaderBytes
+		return x.ResponseHeaderBytes
 	}
 	return 0
 }
@@ -4038,6 +4118,110 @@ func (x *HostLimits) GetManifestBytes() uint32 {
 func (x *HostLimits) GetComponentBytes() uint32 {
 	if x != nil {
 		return x.ComponentBytes
+	}
+	return 0
+}
+
+func (x *HostLimits) GetUrlBytes() uint32 {
+	if x != nil {
+		return x.UrlBytes
+	}
+	return 0
+}
+
+func (x *HostLimits) GetStepIoBytes() uint32 {
+	if x != nil {
+		return x.StepIoBytes
+	}
+	return 0
+}
+
+func (x *HostLimits) GetCallbackQueryBytes() uint32 {
+	if x != nil {
+		return x.CallbackQueryBytes
+	}
+	return 0
+}
+
+func (x *HostLimits) GetCallbackBodyBytes() uint32 {
+	if x != nil {
+		return x.CallbackBodyBytes
+	}
+	return 0
+}
+
+func (x *HostLimits) GetResourceClasses() []*ResourceClassLimits {
+	if x != nil {
+		return x.ResourceClasses
+	}
+	return nil
+}
+
+type ResourceClassLimits struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "standard" or "large".
+	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	FuelPerStep   uint64 `protobuf:"varint,2,opt,name=fuel_per_step,json=fuelPerStep,proto3" json:"fuel_per_step,omitempty"`
+	StepWallMs    uint32 `protobuf:"varint,3,opt,name=step_wall_ms,json=stepWallMs,proto3" json:"step_wall_ms,omitempty"`
+	MemoryBytes   uint64 `protobuf:"varint,4,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResourceClassLimits) Reset() {
+	*x = ResourceClassLimits{}
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResourceClassLimits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResourceClassLimits) ProtoMessage() {}
+
+func (x *ResourceClassLimits) ProtoReflect() protoreflect.Message {
+	mi := &file_aipay_upstream_v1_upstream_service_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResourceClassLimits.ProtoReflect.Descriptor instead.
+func (*ResourceClassLimits) Descriptor() ([]byte, []int) {
+	return file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP(), []int{56}
+}
+
+func (x *ResourceClassLimits) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ResourceClassLimits) GetFuelPerStep() uint64 {
+	if x != nil {
+		return x.FuelPerStep
+	}
+	return 0
+}
+
+func (x *ResourceClassLimits) GetStepWallMs() uint32 {
+	if x != nil {
+		return x.StepWallMs
+	}
+	return 0
+}
+
+func (x *ResourceClassLimits) GetMemoryBytes() uint64 {
+	if x != nil {
+		return x.MemoryBytes
 	}
 	return 0
 }
@@ -4307,14 +4491,17 @@ const file_aipay_upstream_v1_upstream_service_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x14\n" +
 	"\x05value\x18\x03 \x01(\tR\x05value\x12\x14\n" +
-	"\x05hosts\x18\x04 \x03(\tR\x05hosts\"\x98\x01\n" +
+	"\x05hosts\x18\x04 \x03(\tR\x05hosts\"\xaf\x01\n" +
 	"\x19DescriptorSecretPlacement\x12\x1a\n" +
 	"\blocation\x18\x01 \x01(\tR\blocation\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x1e\n" +
 	"\n" +
 	"credential\x18\x03 \x01(\tR\n" +
-	"credential\x12'\n" +
-	"\x0ftransform_steps\x18\x04 \x01(\rR\x0etransformSteps\"s\n" +
+	"credential\x12>\n" +
+	"\ttransform\x18\x04 \x03(\v2 .aipay.upstream.v1.TransformStepR\ttransform\"C\n" +
+	"\rTransformStep\x12\x16\n" +
+	"\x06digest\x18\x01 \x01(\tR\x06digest\x12\x1a\n" +
+	"\bencoding\x18\x02 \x01(\tR\bencoding\"s\n" +
 	"\x13DescriptorAttribute\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x1a\n" +
@@ -4379,18 +4566,30 @@ const file_aipay_upstream_v1_upstream_service_proto_rawDesc = "" +
 	"\x04tier\x18\x02 \x01(\tR\x04tier\x12\x12\n" +
 	"\x04risk\x18\x03 \x01(\tR\x04risk\x12\x18\n" +
 	"\aenabled\x18\x04 \x01(\bR\aenabled\x12\x1a\n" +
-	"\breviewed\x18\x05 \x01(\bR\breviewed\"\xa3\x03\n" +
+	"\breviewed\x18\x05 \x01(\bR\breviewed\"\xaa\x05\n" +
 	"\n" +
 	"HostLimits\x124\n" +
 	"\x16requests_per_operation\x18\x01 \x01(\rR\x14requestsPerOperation\x12.\n" +
 	"\x13steps_per_operation\x18\x02 \x01(\rR\x11stepsPerOperation\x12,\n" +
 	"\x12request_body_bytes\x18\x03 \x01(\rR\x10requestBodyBytes\x12.\n" +
-	"\x13response_body_bytes\x18\x04 \x01(\rR\x11responseBodyBytes\x12!\n" +
-	"\fheader_bytes\x18\x05 \x01(\rR\vheaderBytes\x12,\n" +
+	"\x13response_body_bytes\x18\x04 \x01(\rR\x11responseBodyBytes\x122\n" +
+	"\x15response_header_bytes\x18\x05 \x01(\rR\x13responseHeaderBytes\x12,\n" +
 	"\x12request_timeout_ms\x18\x06 \x01(\rR\x10requestTimeoutMs\x120\n" +
 	"\x14operation_timeout_ms\x18\a \x01(\rR\x12operationTimeoutMs\x12%\n" +
 	"\x0emanifest_bytes\x18\b \x01(\rR\rmanifestBytes\x12'\n" +
-	"\x0fcomponent_bytes\x18\t \x01(\rR\x0ecomponentBytes*\xbb\x01\n" +
+	"\x0fcomponent_bytes\x18\t \x01(\rR\x0ecomponentBytes\x12\x1b\n" +
+	"\turl_bytes\x18\n" +
+	" \x01(\rR\burlBytes\x12\"\n" +
+	"\rstep_io_bytes\x18\v \x01(\rR\vstepIoBytes\x120\n" +
+	"\x14callback_query_bytes\x18\f \x01(\rR\x12callbackQueryBytes\x12.\n" +
+	"\x13callback_body_bytes\x18\r \x01(\rR\x11callbackBodyBytes\x12Q\n" +
+	"\x10resource_classes\x18\x0e \x03(\v2&.aipay.upstream.v1.ResourceClassLimitsR\x0fresourceClasses\"\x92\x01\n" +
+	"\x13ResourceClassLimits\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\"\n" +
+	"\rfuel_per_step\x18\x02 \x01(\x04R\vfuelPerStep\x12 \n" +
+	"\fstep_wall_ms\x18\x03 \x01(\rR\n" +
+	"stepWallMs\x12!\n" +
+	"\fmemory_bytes\x18\x04 \x01(\x04R\vmemoryBytes*\xbb\x01\n" +
 	"\x11ExecutionCategory\x12\"\n" +
 	"\x1eEXECUTION_CATEGORY_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cEXECUTION_CATEGORY_SUCCEEDED\x10\x01\x12\x1f\n" +
@@ -4474,7 +4673,7 @@ func file_aipay_upstream_v1_upstream_service_proto_rawDescGZIP() []byte {
 }
 
 var file_aipay_upstream_v1_upstream_service_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_aipay_upstream_v1_upstream_service_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
+var file_aipay_upstream_v1_upstream_service_proto_msgTypes = make([]protoimpl.MessageInfo, 57)
 var file_aipay_upstream_v1_upstream_service_proto_goTypes = []any{
 	(ExecutionCategory)(0),            // 0: aipay.upstream.v1.ExecutionCategory
 	(PaymentStatus)(0),                // 1: aipay.upstream.v1.PaymentStatus
@@ -4519,28 +4718,30 @@ var file_aipay_upstream_v1_upstream_service_proto_goTypes = []any{
 	(*PackageDescriptor)(nil),         // 40: aipay.upstream.v1.PackageDescriptor
 	(*DescriptorEndpoint)(nil),        // 41: aipay.upstream.v1.DescriptorEndpoint
 	(*DescriptorSecretPlacement)(nil), // 42: aipay.upstream.v1.DescriptorSecretPlacement
-	(*DescriptorAttribute)(nil),       // 43: aipay.upstream.v1.DescriptorAttribute
-	(*ReplayPackageResponse)(nil),     // 44: aipay.upstream.v1.ReplayPackageResponse
-	(*RegisterPackageRequest)(nil),    // 45: aipay.upstream.v1.RegisterPackageRequest
-	(*RegisterPackageResponse)(nil),   // 46: aipay.upstream.v1.RegisterPackageResponse
-	(*RevokePackageRequest)(nil),      // 47: aipay.upstream.v1.RevokePackageRequest
-	(*RevokePackageResponse)(nil),     // 48: aipay.upstream.v1.RevokePackageResponse
-	(*CredentialKind)(nil),            // 49: aipay.upstream.v1.CredentialKind
-	(*StoreCredentialsRequest)(nil),   // 50: aipay.upstream.v1.StoreCredentialsRequest
-	(*StoreCredentialsResponse)(nil),  // 51: aipay.upstream.v1.StoreCredentialsResponse
-	(*GetExchangeRequest)(nil),        // 52: aipay.upstream.v1.GetExchangeRequest
-	(*GetExchangeResponse)(nil),       // 53: aipay.upstream.v1.GetExchangeResponse
-	(*GetHostInfoRequest)(nil),        // 54: aipay.upstream.v1.GetHostInfoRequest
-	(*GetHostInfoResponse)(nil),       // 55: aipay.upstream.v1.GetHostInfoResponse
-	(*HostCapability)(nil),            // 56: aipay.upstream.v1.HostCapability
-	(*HostLimits)(nil),                // 57: aipay.upstream.v1.HostLimits
-	(*timestamppb.Timestamp)(nil),     // 58: google.protobuf.Timestamp
+	(*TransformStep)(nil),             // 43: aipay.upstream.v1.TransformStep
+	(*DescriptorAttribute)(nil),       // 44: aipay.upstream.v1.DescriptorAttribute
+	(*ReplayPackageResponse)(nil),     // 45: aipay.upstream.v1.ReplayPackageResponse
+	(*RegisterPackageRequest)(nil),    // 46: aipay.upstream.v1.RegisterPackageRequest
+	(*RegisterPackageResponse)(nil),   // 47: aipay.upstream.v1.RegisterPackageResponse
+	(*RevokePackageRequest)(nil),      // 48: aipay.upstream.v1.RevokePackageRequest
+	(*RevokePackageResponse)(nil),     // 49: aipay.upstream.v1.RevokePackageResponse
+	(*CredentialKind)(nil),            // 50: aipay.upstream.v1.CredentialKind
+	(*StoreCredentialsRequest)(nil),   // 51: aipay.upstream.v1.StoreCredentialsRequest
+	(*StoreCredentialsResponse)(nil),  // 52: aipay.upstream.v1.StoreCredentialsResponse
+	(*GetExchangeRequest)(nil),        // 53: aipay.upstream.v1.GetExchangeRequest
+	(*GetExchangeResponse)(nil),       // 54: aipay.upstream.v1.GetExchangeResponse
+	(*GetHostInfoRequest)(nil),        // 55: aipay.upstream.v1.GetHostInfoRequest
+	(*GetHostInfoResponse)(nil),       // 56: aipay.upstream.v1.GetHostInfoResponse
+	(*HostCapability)(nil),            // 57: aipay.upstream.v1.HostCapability
+	(*HostLimits)(nil),                // 58: aipay.upstream.v1.HostLimits
+	(*ResourceClassLimits)(nil),       // 59: aipay.upstream.v1.ResourceClassLimits
+	(*timestamppb.Timestamp)(nil),     // 60: google.protobuf.Timestamp
 }
 var file_aipay_upstream_v1_upstream_service_proto_depIdxs = []int32{
 	0,  // 0: aipay.upstream.v1.ExecutionResult.category:type_name -> aipay.upstream.v1.ExecutionCategory
 	6,  // 1: aipay.upstream.v1.HttpResponse.headers:type_name -> aipay.upstream.v1.HttpHeader
-	58, // 2: aipay.upstream.v1.OrderFacts.created_at:type_name -> google.protobuf.Timestamp
-	58, // 3: aipay.upstream.v1.OrderFacts.pay_before:type_name -> google.protobuf.Timestamp
+	60, // 2: aipay.upstream.v1.OrderFacts.created_at:type_name -> google.protobuf.Timestamp
+	60, // 3: aipay.upstream.v1.OrderFacts.pay_before:type_name -> google.protobuf.Timestamp
 	8,  // 4: aipay.upstream.v1.OrderFacts.references:type_name -> aipay.upstream.v1.Attribute
 	8,  // 5: aipay.upstream.v1.OrderFacts.facts:type_name -> aipay.upstream.v1.Attribute
 	5,  // 6: aipay.upstream.v1.CreatePaymentInput.money:type_name -> aipay.upstream.v1.Money
@@ -4557,12 +4758,12 @@ var file_aipay_upstream_v1_upstream_service_proto_depIdxs = []int32{
 	13, // 17: aipay.upstream.v1.VerifyCallbackInput.raw:type_name -> aipay.upstream.v1.CallbackPayload
 	9,  // 18: aipay.upstream.v1.VerifyCallbackInput.order_facts:type_name -> aipay.upstream.v1.OrderFacts
 	5,  // 19: aipay.upstream.v1.Movement.money:type_name -> aipay.upstream.v1.Money
-	58, // 20: aipay.upstream.v1.Movement.occurred_at:type_name -> google.protobuf.Timestamp
+	60, // 20: aipay.upstream.v1.Movement.occurred_at:type_name -> google.protobuf.Timestamp
 	8,  // 21: aipay.upstream.v1.Instruction.fields:type_name -> aipay.upstream.v1.Attribute
 	5,  // 22: aipay.upstream.v1.PaymentOutput.money:type_name -> aipay.upstream.v1.Money
 	1,  // 23: aipay.upstream.v1.PaymentOutput.status:type_name -> aipay.upstream.v1.PaymentStatus
-	58, // 24: aipay.upstream.v1.PaymentOutput.paid_at:type_name -> google.protobuf.Timestamp
-	58, // 25: aipay.upstream.v1.PaymentOutput.expires_at:type_name -> google.protobuf.Timestamp
+	60, // 24: aipay.upstream.v1.PaymentOutput.paid_at:type_name -> google.protobuf.Timestamp
+	60, // 25: aipay.upstream.v1.PaymentOutput.expires_at:type_name -> google.protobuf.Timestamp
 	8,  // 26: aipay.upstream.v1.PaymentOutput.references:type_name -> aipay.upstream.v1.Attribute
 	15, // 27: aipay.upstream.v1.PaymentOutput.movements:type_name -> aipay.upstream.v1.Movement
 	16, // 28: aipay.upstream.v1.PaymentOutput.instruction:type_name -> aipay.upstream.v1.Instruction
@@ -4570,7 +4771,7 @@ var file_aipay_upstream_v1_upstream_service_proto_depIdxs = []int32{
 	5,  // 30: aipay.upstream.v1.RefundOutput.money:type_name -> aipay.upstream.v1.Money
 	2,  // 31: aipay.upstream.v1.RefundOutput.status:type_name -> aipay.upstream.v1.RefundStatus
 	5,  // 32: aipay.upstream.v1.RefundOutput.total:type_name -> aipay.upstream.v1.Money
-	58, // 33: aipay.upstream.v1.RefundOutput.succeeded_at:type_name -> google.protobuf.Timestamp
+	60, // 33: aipay.upstream.v1.RefundOutput.succeeded_at:type_name -> google.protobuf.Timestamp
 	8,  // 34: aipay.upstream.v1.RefundOutput.facts:type_name -> aipay.upstream.v1.Attribute
 	5,  // 35: aipay.upstream.v1.CallbackOutput.money:type_name -> aipay.upstream.v1.Money
 	1,  // 36: aipay.upstream.v1.CallbackOutput.status:type_name -> aipay.upstream.v1.PaymentStatus
@@ -4606,51 +4807,53 @@ var file_aipay_upstream_v1_upstream_service_proto_depIdxs = []int32{
 	35, // 66: aipay.upstream.v1.PluginPackage.fixtures:type_name -> aipay.upstream.v1.PluginFixture
 	36, // 67: aipay.upstream.v1.ReplayPackageRequest.package:type_name -> aipay.upstream.v1.PluginPackage
 	41, // 68: aipay.upstream.v1.PackageDescriptor.endpoints:type_name -> aipay.upstream.v1.DescriptorEndpoint
-	49, // 69: aipay.upstream.v1.PackageDescriptor.credentials:type_name -> aipay.upstream.v1.CredentialKind
+	50, // 69: aipay.upstream.v1.PackageDescriptor.credentials:type_name -> aipay.upstream.v1.CredentialKind
 	42, // 70: aipay.upstream.v1.PackageDescriptor.secret_placements:type_name -> aipay.upstream.v1.DescriptorSecretPlacement
-	43, // 71: aipay.upstream.v1.PackageDescriptor.attributes:type_name -> aipay.upstream.v1.DescriptorAttribute
-	37, // 72: aipay.upstream.v1.ReplayPackageResponse.digests:type_name -> aipay.upstream.v1.PackageDigests
-	40, // 73: aipay.upstream.v1.ReplayPackageResponse.descriptor:type_name -> aipay.upstream.v1.PackageDescriptor
-	36, // 74: aipay.upstream.v1.RegisterPackageRequest.package:type_name -> aipay.upstream.v1.PluginPackage
-	37, // 75: aipay.upstream.v1.RegisterPackageRequest.approved_digests:type_name -> aipay.upstream.v1.PackageDigests
-	38, // 76: aipay.upstream.v1.RegisterPackageRequest.publication:type_name -> aipay.upstream.v1.ApprovalReference
-	37, // 77: aipay.upstream.v1.RegisterPackageResponse.digests:type_name -> aipay.upstream.v1.PackageDigests
-	38, // 78: aipay.upstream.v1.RegisterPackageResponse.publication:type_name -> aipay.upstream.v1.ApprovalReference
-	58, // 79: aipay.upstream.v1.RevokePackageResponse.revoked_at:type_name -> google.protobuf.Timestamp
-	49, // 80: aipay.upstream.v1.StoreCredentialsRequest.kinds:type_name -> aipay.upstream.v1.CredentialKind
-	56, // 81: aipay.upstream.v1.GetHostInfoResponse.capabilities:type_name -> aipay.upstream.v1.HostCapability
-	57, // 82: aipay.upstream.v1.GetHostInfoResponse.limits:type_name -> aipay.upstream.v1.HostLimits
-	21, // 83: aipay.upstream.v1.UpstreamService.CreatePayment:input_type -> aipay.upstream.v1.CreatePaymentRequest
-	23, // 84: aipay.upstream.v1.UpstreamService.QueryPayment:input_type -> aipay.upstream.v1.QueryPaymentRequest
-	25, // 85: aipay.upstream.v1.UpstreamService.ClosePayment:input_type -> aipay.upstream.v1.ClosePaymentRequest
-	27, // 86: aipay.upstream.v1.UpstreamService.Refund:input_type -> aipay.upstream.v1.RefundRequest
-	29, // 87: aipay.upstream.v1.UpstreamService.QueryRefund:input_type -> aipay.upstream.v1.QueryRefundRequest
-	31, // 88: aipay.upstream.v1.UpstreamService.RouteCallback:input_type -> aipay.upstream.v1.RouteCallbackRequest
-	33, // 89: aipay.upstream.v1.UpstreamService.VerifyCallback:input_type -> aipay.upstream.v1.VerifyCallbackRequest
-	39, // 90: aipay.upstream.v1.UpstreamAdminService.ReplayPackage:input_type -> aipay.upstream.v1.ReplayPackageRequest
-	45, // 91: aipay.upstream.v1.UpstreamAdminService.RegisterPackage:input_type -> aipay.upstream.v1.RegisterPackageRequest
-	47, // 92: aipay.upstream.v1.UpstreamAdminService.RevokePackage:input_type -> aipay.upstream.v1.RevokePackageRequest
-	50, // 93: aipay.upstream.v1.UpstreamAdminService.StoreCredentials:input_type -> aipay.upstream.v1.StoreCredentialsRequest
-	52, // 94: aipay.upstream.v1.UpstreamAdminService.GetExchange:input_type -> aipay.upstream.v1.GetExchangeRequest
-	54, // 95: aipay.upstream.v1.UpstreamAdminService.GetHostInfo:input_type -> aipay.upstream.v1.GetHostInfoRequest
-	22, // 96: aipay.upstream.v1.UpstreamService.CreatePayment:output_type -> aipay.upstream.v1.CreatePaymentResponse
-	24, // 97: aipay.upstream.v1.UpstreamService.QueryPayment:output_type -> aipay.upstream.v1.QueryPaymentResponse
-	26, // 98: aipay.upstream.v1.UpstreamService.ClosePayment:output_type -> aipay.upstream.v1.ClosePaymentResponse
-	28, // 99: aipay.upstream.v1.UpstreamService.Refund:output_type -> aipay.upstream.v1.RefundResponse
-	30, // 100: aipay.upstream.v1.UpstreamService.QueryRefund:output_type -> aipay.upstream.v1.QueryRefundResponse
-	32, // 101: aipay.upstream.v1.UpstreamService.RouteCallback:output_type -> aipay.upstream.v1.RouteCallbackResponse
-	34, // 102: aipay.upstream.v1.UpstreamService.VerifyCallback:output_type -> aipay.upstream.v1.VerifyCallbackResponse
-	44, // 103: aipay.upstream.v1.UpstreamAdminService.ReplayPackage:output_type -> aipay.upstream.v1.ReplayPackageResponse
-	46, // 104: aipay.upstream.v1.UpstreamAdminService.RegisterPackage:output_type -> aipay.upstream.v1.RegisterPackageResponse
-	48, // 105: aipay.upstream.v1.UpstreamAdminService.RevokePackage:output_type -> aipay.upstream.v1.RevokePackageResponse
-	51, // 106: aipay.upstream.v1.UpstreamAdminService.StoreCredentials:output_type -> aipay.upstream.v1.StoreCredentialsResponse
-	53, // 107: aipay.upstream.v1.UpstreamAdminService.GetExchange:output_type -> aipay.upstream.v1.GetExchangeResponse
-	55, // 108: aipay.upstream.v1.UpstreamAdminService.GetHostInfo:output_type -> aipay.upstream.v1.GetHostInfoResponse
-	96, // [96:109] is the sub-list for method output_type
-	83, // [83:96] is the sub-list for method input_type
-	83, // [83:83] is the sub-list for extension type_name
-	83, // [83:83] is the sub-list for extension extendee
-	0,  // [0:83] is the sub-list for field type_name
+	44, // 71: aipay.upstream.v1.PackageDescriptor.attributes:type_name -> aipay.upstream.v1.DescriptorAttribute
+	43, // 72: aipay.upstream.v1.DescriptorSecretPlacement.transform:type_name -> aipay.upstream.v1.TransformStep
+	37, // 73: aipay.upstream.v1.ReplayPackageResponse.digests:type_name -> aipay.upstream.v1.PackageDigests
+	40, // 74: aipay.upstream.v1.ReplayPackageResponse.descriptor:type_name -> aipay.upstream.v1.PackageDescriptor
+	36, // 75: aipay.upstream.v1.RegisterPackageRequest.package:type_name -> aipay.upstream.v1.PluginPackage
+	37, // 76: aipay.upstream.v1.RegisterPackageRequest.approved_digests:type_name -> aipay.upstream.v1.PackageDigests
+	38, // 77: aipay.upstream.v1.RegisterPackageRequest.publication:type_name -> aipay.upstream.v1.ApprovalReference
+	37, // 78: aipay.upstream.v1.RegisterPackageResponse.digests:type_name -> aipay.upstream.v1.PackageDigests
+	38, // 79: aipay.upstream.v1.RegisterPackageResponse.publication:type_name -> aipay.upstream.v1.ApprovalReference
+	60, // 80: aipay.upstream.v1.RevokePackageResponse.revoked_at:type_name -> google.protobuf.Timestamp
+	50, // 81: aipay.upstream.v1.StoreCredentialsRequest.kinds:type_name -> aipay.upstream.v1.CredentialKind
+	57, // 82: aipay.upstream.v1.GetHostInfoResponse.capabilities:type_name -> aipay.upstream.v1.HostCapability
+	58, // 83: aipay.upstream.v1.GetHostInfoResponse.limits:type_name -> aipay.upstream.v1.HostLimits
+	59, // 84: aipay.upstream.v1.HostLimits.resource_classes:type_name -> aipay.upstream.v1.ResourceClassLimits
+	21, // 85: aipay.upstream.v1.UpstreamService.CreatePayment:input_type -> aipay.upstream.v1.CreatePaymentRequest
+	23, // 86: aipay.upstream.v1.UpstreamService.QueryPayment:input_type -> aipay.upstream.v1.QueryPaymentRequest
+	25, // 87: aipay.upstream.v1.UpstreamService.ClosePayment:input_type -> aipay.upstream.v1.ClosePaymentRequest
+	27, // 88: aipay.upstream.v1.UpstreamService.Refund:input_type -> aipay.upstream.v1.RefundRequest
+	29, // 89: aipay.upstream.v1.UpstreamService.QueryRefund:input_type -> aipay.upstream.v1.QueryRefundRequest
+	31, // 90: aipay.upstream.v1.UpstreamService.RouteCallback:input_type -> aipay.upstream.v1.RouteCallbackRequest
+	33, // 91: aipay.upstream.v1.UpstreamService.VerifyCallback:input_type -> aipay.upstream.v1.VerifyCallbackRequest
+	39, // 92: aipay.upstream.v1.UpstreamAdminService.ReplayPackage:input_type -> aipay.upstream.v1.ReplayPackageRequest
+	46, // 93: aipay.upstream.v1.UpstreamAdminService.RegisterPackage:input_type -> aipay.upstream.v1.RegisterPackageRequest
+	48, // 94: aipay.upstream.v1.UpstreamAdminService.RevokePackage:input_type -> aipay.upstream.v1.RevokePackageRequest
+	51, // 95: aipay.upstream.v1.UpstreamAdminService.StoreCredentials:input_type -> aipay.upstream.v1.StoreCredentialsRequest
+	53, // 96: aipay.upstream.v1.UpstreamAdminService.GetExchange:input_type -> aipay.upstream.v1.GetExchangeRequest
+	55, // 97: aipay.upstream.v1.UpstreamAdminService.GetHostInfo:input_type -> aipay.upstream.v1.GetHostInfoRequest
+	22, // 98: aipay.upstream.v1.UpstreamService.CreatePayment:output_type -> aipay.upstream.v1.CreatePaymentResponse
+	24, // 99: aipay.upstream.v1.UpstreamService.QueryPayment:output_type -> aipay.upstream.v1.QueryPaymentResponse
+	26, // 100: aipay.upstream.v1.UpstreamService.ClosePayment:output_type -> aipay.upstream.v1.ClosePaymentResponse
+	28, // 101: aipay.upstream.v1.UpstreamService.Refund:output_type -> aipay.upstream.v1.RefundResponse
+	30, // 102: aipay.upstream.v1.UpstreamService.QueryRefund:output_type -> aipay.upstream.v1.QueryRefundResponse
+	32, // 103: aipay.upstream.v1.UpstreamService.RouteCallback:output_type -> aipay.upstream.v1.RouteCallbackResponse
+	34, // 104: aipay.upstream.v1.UpstreamService.VerifyCallback:output_type -> aipay.upstream.v1.VerifyCallbackResponse
+	45, // 105: aipay.upstream.v1.UpstreamAdminService.ReplayPackage:output_type -> aipay.upstream.v1.ReplayPackageResponse
+	47, // 106: aipay.upstream.v1.UpstreamAdminService.RegisterPackage:output_type -> aipay.upstream.v1.RegisterPackageResponse
+	49, // 107: aipay.upstream.v1.UpstreamAdminService.RevokePackage:output_type -> aipay.upstream.v1.RevokePackageResponse
+	52, // 108: aipay.upstream.v1.UpstreamAdminService.StoreCredentials:output_type -> aipay.upstream.v1.StoreCredentialsResponse
+	54, // 109: aipay.upstream.v1.UpstreamAdminService.GetExchange:output_type -> aipay.upstream.v1.GetExchangeResponse
+	56, // 110: aipay.upstream.v1.UpstreamAdminService.GetHostInfo:output_type -> aipay.upstream.v1.GetHostInfoResponse
+	98, // [98:111] is the sub-list for method output_type
+	85, // [85:98] is the sub-list for method input_type
+	85, // [85:85] is the sub-list for extension type_name
+	85, // [85:85] is the sub-list for extension extendee
+	0,  // [0:85] is the sub-list for field type_name
 }
 
 func init() { file_aipay_upstream_v1_upstream_service_proto_init() }
@@ -4669,14 +4872,14 @@ func file_aipay_upstream_v1_upstream_service_proto_init() {
 	file_aipay_upstream_v1_upstream_service_proto_msgTypes[14].OneofWrappers = []any{}
 	file_aipay_upstream_v1_upstream_service_proto_msgTypes[16].OneofWrappers = []any{}
 	file_aipay_upstream_v1_upstream_service_proto_msgTypes[37].OneofWrappers = []any{}
-	file_aipay_upstream_v1_upstream_service_proto_msgTypes[52].OneofWrappers = []any{}
+	file_aipay_upstream_v1_upstream_service_proto_msgTypes[53].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aipay_upstream_v1_upstream_service_proto_rawDesc), len(file_aipay_upstream_v1_upstream_service_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   55,
+			NumMessages:   57,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
