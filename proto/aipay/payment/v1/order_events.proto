@@ -30,6 +30,31 @@ message OrderPaid {
   // Query evidence binds original channel/platform/upstream IDs, original fiat
   // currency/amount and paid terminal result; no raw credentials in the event.
   bytes query_evidence_sha256 = 7;
+  // Order facts for reconciliation's verification queries of an ABI v4 order
+  // (A159). Absent for ABI v3 orders, whose events are unchanged.
+  UpstreamOrderFacts upstream_facts = 8;
+}
+
+// Order facts payment recorded for an ABI v4 upstream order and sent to the
+// trade gateway as aipay.upstream.v1.OrderFacts. Reconciliation passes the same
+// values to its verification gateway, together with upstream_order_id from
+// OrderPaid when present (A159 4.18). They are owner facts, not upstream
+// evidence: they never establish payment or closure.
+message UpstreamOrderFacts {
+  // Required. When payment persisted the create dispatch, UTC with microseconds.
+  google.protobuf.Timestamp created_at = 1;
+  // Required. When the payment instruction expires. A lazy_create
+  // verification package cannot query without it.
+  google.protobuf.Timestamp pay_before = 2;
+  // Public references payment recorded, at most 4, unique by name.
+  repeated UpstreamReference references = 3;
+}
+
+// A public, non-secret upstream reference: a registered name and 1 to 128
+// visible ASCII bytes.
+message UpstreamReference {
+  string name = 1;
+  string value = 2;
 }
 
 // RefundSucceeded v2: verified original-route FULL fiat refund only. The
@@ -137,6 +162,9 @@ message OrderCancellationVerificationRequested {
   // Why payment requests the review. UNSPECIFIED (0) keeps the original
   // meaning and is not encoded. Receivers reject values they do not know.
   OrderCancellationBasis basis = 4;
+  // Order facts for reconciliation's verification queries of an ABI v4 order
+  // (A159). Absent for ABI v3 orders, whose events are unchanged.
+  UpstreamOrderFacts upstream_facts = 5;
 }
 
 // Basis of an OrderCancellationVerificationRequested event.

@@ -105,8 +105,11 @@ type OrderPaid struct {
 	// Query evidence binds original channel/platform/upstream IDs, original fiat
 	// currency/amount and paid terminal result; no raw credentials in the event.
 	QueryEvidenceSha256 []byte `protobuf:"bytes,7,opt,name=query_evidence_sha256,json=queryEvidenceSha256,proto3" json:"query_evidence_sha256,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Order facts for reconciliation's verification queries of an ABI v4 order
+	// (A159). Absent for ABI v3 orders, whose events are unchanged.
+	UpstreamFacts *UpstreamOrderFacts `protobuf:"bytes,8,opt,name=upstream_facts,json=upstreamFacts,proto3" json:"upstream_facts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OrderPaid) Reset() {
@@ -188,6 +191,136 @@ func (x *OrderPaid) GetQueryEvidenceSha256() []byte {
 	return nil
 }
 
+func (x *OrderPaid) GetUpstreamFacts() *UpstreamOrderFacts {
+	if x != nil {
+		return x.UpstreamFacts
+	}
+	return nil
+}
+
+// Order facts payment recorded for an ABI v4 upstream order and sent to the
+// trade gateway as aipay.upstream.v1.OrderFacts. Reconciliation passes the same
+// values to its verification gateway, together with upstream_order_id from
+// OrderPaid when present (A159 4.18). They are owner facts, not upstream
+// evidence: they never establish payment or closure.
+type UpstreamOrderFacts struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required. When payment persisted the create dispatch, UTC with microseconds.
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Required. When the payment instruction expires. A lazy_create
+	// verification package cannot query without it.
+	PayBefore *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=pay_before,json=payBefore,proto3" json:"pay_before,omitempty"`
+	// Public references payment recorded, at most 4, unique by name.
+	References    []*UpstreamReference `protobuf:"bytes,3,rep,name=references,proto3" json:"references,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpstreamOrderFacts) Reset() {
+	*x = UpstreamOrderFacts{}
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpstreamOrderFacts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpstreamOrderFacts) ProtoMessage() {}
+
+func (x *UpstreamOrderFacts) ProtoReflect() protoreflect.Message {
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpstreamOrderFacts.ProtoReflect.Descriptor instead.
+func (*UpstreamOrderFacts) Descriptor() ([]byte, []int) {
+	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *UpstreamOrderFacts) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *UpstreamOrderFacts) GetPayBefore() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PayBefore
+	}
+	return nil
+}
+
+func (x *UpstreamOrderFacts) GetReferences() []*UpstreamReference {
+	if x != nil {
+		return x.References
+	}
+	return nil
+}
+
+// A public, non-secret upstream reference: a registered name and 1 to 128
+// visible ASCII bytes.
+type UpstreamReference struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpstreamReference) Reset() {
+	*x = UpstreamReference{}
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpstreamReference) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpstreamReference) ProtoMessage() {}
+
+func (x *UpstreamReference) ProtoReflect() protoreflect.Message {
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpstreamReference.ProtoReflect.Descriptor instead.
+func (*UpstreamReference) Descriptor() ([]byte, []int) {
+	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *UpstreamReference) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *UpstreamReference) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
 // RefundSucceeded v2: verified original-route FULL fiat refund only. The
 // signed fact starts reconciliation's independent verification for either
 // reservation branch. Both terminal types share (refund_id, control_version)
@@ -214,7 +347,7 @@ type RefundSucceeded struct {
 
 func (x *RefundSucceeded) Reset() {
 	*x = RefundSucceeded{}
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[1]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -226,7 +359,7 @@ func (x *RefundSucceeded) String() string {
 func (*RefundSucceeded) ProtoMessage() {}
 
 func (x *RefundSucceeded) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[1]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -239,7 +372,7 @@ func (x *RefundSucceeded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefundSucceeded.ProtoReflect.Descriptor instead.
 func (*RefundSucceeded) Descriptor() ([]byte, []int) {
-	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{1}
+	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *RefundSucceeded) GetTrade() *v1.TradeSnapshot {
@@ -341,7 +474,7 @@ type RefundFailed struct {
 
 func (x *RefundFailed) Reset() {
 	*x = RefundFailed{}
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[2]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -353,7 +486,7 @@ func (x *RefundFailed) String() string {
 func (*RefundFailed) ProtoMessage() {}
 
 func (x *RefundFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[2]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -366,7 +499,7 @@ func (x *RefundFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefundFailed.ProtoReflect.Descriptor instead.
 func (*RefundFailed) Descriptor() ([]byte, []int) {
-	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{2}
+	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RefundFailed) GetTrade() *v1.TradeSnapshot {
@@ -467,7 +600,7 @@ type OrderReversed struct {
 
 func (x *OrderReversed) Reset() {
 	*x = OrderReversed{}
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[3]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -479,7 +612,7 @@ func (x *OrderReversed) String() string {
 func (*OrderReversed) ProtoMessage() {}
 
 func (x *OrderReversed) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[3]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -492,7 +625,7 @@ func (x *OrderReversed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrderReversed.ProtoReflect.Descriptor instead.
 func (*OrderReversed) Descriptor() ([]byte, []int) {
-	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{3}
+	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *OrderReversed) GetTrade() *v1.TradeSnapshot {
@@ -576,7 +709,7 @@ type OrderDisputed struct {
 
 func (x *OrderDisputed) Reset() {
 	*x = OrderDisputed{}
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[4]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -588,7 +721,7 @@ func (x *OrderDisputed) String() string {
 func (*OrderDisputed) ProtoMessage() {}
 
 func (x *OrderDisputed) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[4]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -601,7 +734,7 @@ func (x *OrderDisputed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrderDisputed.ProtoReflect.Descriptor instead.
 func (*OrderDisputed) Descriptor() ([]byte, []int) {
-	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{4}
+	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *OrderDisputed) GetTrade() *v1.TradeSnapshot {
@@ -684,14 +817,17 @@ type OrderCancellationVerificationRequested struct {
 	ControlVersion uint64 `protobuf:"varint,3,opt,name=control_version,json=controlVersion,proto3" json:"control_version,omitempty"`
 	// Why payment requests the review. UNSPECIFIED (0) keeps the original
 	// meaning and is not encoded. Receivers reject values they do not know.
-	Basis         OrderCancellationBasis `protobuf:"varint,4,opt,name=basis,proto3,enum=aipay.payment.v1.OrderCancellationBasis" json:"basis,omitempty"`
+	Basis OrderCancellationBasis `protobuf:"varint,4,opt,name=basis,proto3,enum=aipay.payment.v1.OrderCancellationBasis" json:"basis,omitempty"`
+	// Order facts for reconciliation's verification queries of an ABI v4 order
+	// (A159). Absent for ABI v3 orders, whose events are unchanged.
+	UpstreamFacts *UpstreamOrderFacts `protobuf:"bytes,5,opt,name=upstream_facts,json=upstreamFacts,proto3" json:"upstream_facts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OrderCancellationVerificationRequested) Reset() {
 	*x = OrderCancellationVerificationRequested{}
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[5]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -703,7 +839,7 @@ func (x *OrderCancellationVerificationRequested) String() string {
 func (*OrderCancellationVerificationRequested) ProtoMessage() {}
 
 func (x *OrderCancellationVerificationRequested) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[5]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -716,7 +852,7 @@ func (x *OrderCancellationVerificationRequested) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use OrderCancellationVerificationRequested.ProtoReflect.Descriptor instead.
 func (*OrderCancellationVerificationRequested) Descriptor() ([]byte, []int) {
-	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{5}
+	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *OrderCancellationVerificationRequested) GetOrderId() string {
@@ -747,6 +883,13 @@ func (x *OrderCancellationVerificationRequested) GetBasis() OrderCancellationBas
 	return OrderCancellationBasis_ORDER_CANCELLATION_BASIS_UNSPECIFIED
 }
 
+func (x *OrderCancellationVerificationRequested) GetUpstreamFacts() *UpstreamOrderFacts {
+	if x != nil {
+		return x.UpstreamFacts
+	}
+	return nil
+}
+
 // Signed payment.orders event_type=DisputeRulingApproved, schema_version=1.
 // When the second valid approval makes the ruling APPROVED, payment commits
 // the state change and outbox row together, at most once per ruling_id.
@@ -774,7 +917,7 @@ type DisputeRulingApproved struct {
 
 func (x *DisputeRulingApproved) Reset() {
 	*x = DisputeRulingApproved{}
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[6]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -786,7 +929,7 @@ func (x *DisputeRulingApproved) String() string {
 func (*DisputeRulingApproved) ProtoMessage() {}
 
 func (x *DisputeRulingApproved) ProtoReflect() protoreflect.Message {
-	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[6]
+	mi := &file_aipay_payment_v1_order_events_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -799,7 +942,7 @@ func (x *DisputeRulingApproved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisputeRulingApproved.ProtoReflect.Descriptor instead.
 func (*DisputeRulingApproved) Descriptor() ([]byte, []int) {
-	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{6}
+	return file_aipay_payment_v1_order_events_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DisputeRulingApproved) GetOrderId() string {
@@ -841,7 +984,7 @@ var File_aipay_payment_v1_order_events_proto protoreflect.FileDescriptor
 
 const file_aipay_payment_v1_order_events_proto_rawDesc = "" +
 	"\n" +
-	"#aipay/payment/v1/order_events.proto\x12\x10aipay.payment.v1\x1a\x1baipay/common/v1/trade.proto\x1a\x1baipay/ledger/v1/trade.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x88\x03\n" +
+	"#aipay/payment/v1/order_events.proto\x12\x10aipay.payment.v1\x1a\x1baipay/common/v1/trade.proto\x1a\x1baipay/ledger/v1/trade.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd5\x03\n" +
 	"\tOrderPaid\x124\n" +
 	"\x05trade\x18\x01 \x01(\v2\x1e.aipay.common.v1.TradeSnapshotR\x05trade\x122\n" +
 	"\x15escrow_reservation_id\x18\x02 \x01(\tR\x13escrowReservationId\x12'\n" +
@@ -849,7 +992,19 @@ const file_aipay_payment_v1_order_events_proto_rawDesc = "" +
 	"\x11upstream_order_id\x18\x04 \x01(\tR\x0fupstreamOrderId\x12D\n" +
 	"\x10paid_verified_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0epaidVerifiedAt\x12B\n" +
 	"\x0frisk_release_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\rriskReleaseAt\x122\n" +
-	"\x15query_evidence_sha256\x18\a \x01(\fR\x13queryEvidenceSha256\"\xfa\x03\n" +
+	"\x15query_evidence_sha256\x18\a \x01(\fR\x13queryEvidenceSha256\x12K\n" +
+	"\x0eupstream_facts\x18\b \x01(\v2$.aipay.payment.v1.UpstreamOrderFactsR\rupstreamFacts\"\xcf\x01\n" +
+	"\x12UpstreamOrderFacts\x129\n" +
+	"\n" +
+	"created_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"pay_before\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tpayBefore\x12C\n" +
+	"\n" +
+	"references\x18\x03 \x03(\v2#.aipay.payment.v1.UpstreamReferenceR\n" +
+	"references\"=\n" +
+	"\x11UpstreamReference\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\xfa\x03\n" +
 	"\x0fRefundSucceeded\x124\n" +
 	"\x05trade\x18\x01 \x01(\v2\x1e.aipay.common.v1.TradeSnapshotR\x05trade\x122\n" +
 	"\x15escrow_reservation_id\x18\x02 \x01(\tR\x13escrowReservationId\x12'\n" +
@@ -896,12 +1051,13 @@ const file_aipay_payment_v1_order_events_proto_rawDesc = "" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12'\n" +
 	"\x0fevidence_sha256\x18\x06 \x01(\fR\x0eevidenceSha256\x12#\n" +
 	"\rregistered_by\x18\a \x01(\tR\fregisteredBy\x12?\n" +
-	"\rregistered_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\fregisteredAt\"\xe0\x01\n" +
+	"\rregistered_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\fregisteredAt\"\xad\x02\n" +
 	"&OrderCancellationVerificationRequested\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\x122\n" +
 	"\x15escrow_reservation_id\x18\x02 \x01(\tR\x13escrowReservationId\x12'\n" +
 	"\x0fcontrol_version\x18\x03 \x01(\x04R\x0econtrolVersion\x12>\n" +
-	"\x05basis\x18\x04 \x01(\x0e2(.aipay.payment.v1.OrderCancellationBasisR\x05basis\"\xcb\x01\n" +
+	"\x05basis\x18\x04 \x01(\x0e2(.aipay.payment.v1.OrderCancellationBasisR\x05basis\x12K\n" +
+	"\x0eupstream_facts\x18\x05 \x01(\v2$.aipay.payment.v1.UpstreamOrderFactsR\rupstreamFacts\"\xcb\x01\n" +
 	"\x15DisputeRulingApproved\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\x122\n" +
 	"\x15escrow_reservation_id\x18\x02 \x01(\tR\x13escrowReservationId\x12'\n" +
@@ -928,40 +1084,47 @@ func file_aipay_payment_v1_order_events_proto_rawDescGZIP() []byte {
 }
 
 var file_aipay_payment_v1_order_events_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aipay_payment_v1_order_events_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_aipay_payment_v1_order_events_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_aipay_payment_v1_order_events_proto_goTypes = []any{
 	(OrderCancellationBasis)(0),                    // 0: aipay.payment.v1.OrderCancellationBasis
 	(*OrderPaid)(nil),                              // 1: aipay.payment.v1.OrderPaid
-	(*RefundSucceeded)(nil),                        // 2: aipay.payment.v1.RefundSucceeded
-	(*RefundFailed)(nil),                           // 3: aipay.payment.v1.RefundFailed
-	(*OrderReversed)(nil),                          // 4: aipay.payment.v1.OrderReversed
-	(*OrderDisputed)(nil),                          // 5: aipay.payment.v1.OrderDisputed
-	(*OrderCancellationVerificationRequested)(nil), // 6: aipay.payment.v1.OrderCancellationVerificationRequested
-	(*DisputeRulingApproved)(nil),                  // 7: aipay.payment.v1.DisputeRulingApproved
-	(*v1.TradeSnapshot)(nil),                       // 8: aipay.common.v1.TradeSnapshot
-	(*timestamppb.Timestamp)(nil),                  // 9: google.protobuf.Timestamp
-	(v11.RefundReservationBranch)(0),               // 10: aipay.ledger.v1.RefundReservationBranch
+	(*UpstreamOrderFacts)(nil),                     // 2: aipay.payment.v1.UpstreamOrderFacts
+	(*UpstreamReference)(nil),                      // 3: aipay.payment.v1.UpstreamReference
+	(*RefundSucceeded)(nil),                        // 4: aipay.payment.v1.RefundSucceeded
+	(*RefundFailed)(nil),                           // 5: aipay.payment.v1.RefundFailed
+	(*OrderReversed)(nil),                          // 6: aipay.payment.v1.OrderReversed
+	(*OrderDisputed)(nil),                          // 7: aipay.payment.v1.OrderDisputed
+	(*OrderCancellationVerificationRequested)(nil), // 8: aipay.payment.v1.OrderCancellationVerificationRequested
+	(*DisputeRulingApproved)(nil),                  // 9: aipay.payment.v1.DisputeRulingApproved
+	(*v1.TradeSnapshot)(nil),                       // 10: aipay.common.v1.TradeSnapshot
+	(*timestamppb.Timestamp)(nil),                  // 11: google.protobuf.Timestamp
+	(v11.RefundReservationBranch)(0),               // 12: aipay.ledger.v1.RefundReservationBranch
 }
 var file_aipay_payment_v1_order_events_proto_depIdxs = []int32{
-	8,  // 0: aipay.payment.v1.OrderPaid.trade:type_name -> aipay.common.v1.TradeSnapshot
-	9,  // 1: aipay.payment.v1.OrderPaid.paid_verified_at:type_name -> google.protobuf.Timestamp
-	9,  // 2: aipay.payment.v1.OrderPaid.risk_release_at:type_name -> google.protobuf.Timestamp
-	8,  // 3: aipay.payment.v1.RefundSucceeded.trade:type_name -> aipay.common.v1.TradeSnapshot
-	10, // 4: aipay.payment.v1.RefundSucceeded.branch:type_name -> aipay.ledger.v1.RefundReservationBranch
-	9,  // 5: aipay.payment.v1.RefundSucceeded.verified_at:type_name -> google.protobuf.Timestamp
-	8,  // 6: aipay.payment.v1.RefundFailed.trade:type_name -> aipay.common.v1.TradeSnapshot
-	10, // 7: aipay.payment.v1.RefundFailed.branch:type_name -> aipay.ledger.v1.RefundReservationBranch
-	9,  // 8: aipay.payment.v1.RefundFailed.verified_at:type_name -> google.protobuf.Timestamp
-	8,  // 9: aipay.payment.v1.OrderReversed.trade:type_name -> aipay.common.v1.TradeSnapshot
-	9,  // 10: aipay.payment.v1.OrderReversed.reversed_at:type_name -> google.protobuf.Timestamp
-	8,  // 11: aipay.payment.v1.OrderDisputed.trade:type_name -> aipay.common.v1.TradeSnapshot
-	9,  // 12: aipay.payment.v1.OrderDisputed.registered_at:type_name -> google.protobuf.Timestamp
-	0,  // 13: aipay.payment.v1.OrderCancellationVerificationRequested.basis:type_name -> aipay.payment.v1.OrderCancellationBasis
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	10, // 0: aipay.payment.v1.OrderPaid.trade:type_name -> aipay.common.v1.TradeSnapshot
+	11, // 1: aipay.payment.v1.OrderPaid.paid_verified_at:type_name -> google.protobuf.Timestamp
+	11, // 2: aipay.payment.v1.OrderPaid.risk_release_at:type_name -> google.protobuf.Timestamp
+	2,  // 3: aipay.payment.v1.OrderPaid.upstream_facts:type_name -> aipay.payment.v1.UpstreamOrderFacts
+	11, // 4: aipay.payment.v1.UpstreamOrderFacts.created_at:type_name -> google.protobuf.Timestamp
+	11, // 5: aipay.payment.v1.UpstreamOrderFacts.pay_before:type_name -> google.protobuf.Timestamp
+	3,  // 6: aipay.payment.v1.UpstreamOrderFacts.references:type_name -> aipay.payment.v1.UpstreamReference
+	10, // 7: aipay.payment.v1.RefundSucceeded.trade:type_name -> aipay.common.v1.TradeSnapshot
+	12, // 8: aipay.payment.v1.RefundSucceeded.branch:type_name -> aipay.ledger.v1.RefundReservationBranch
+	11, // 9: aipay.payment.v1.RefundSucceeded.verified_at:type_name -> google.protobuf.Timestamp
+	10, // 10: aipay.payment.v1.RefundFailed.trade:type_name -> aipay.common.v1.TradeSnapshot
+	12, // 11: aipay.payment.v1.RefundFailed.branch:type_name -> aipay.ledger.v1.RefundReservationBranch
+	11, // 12: aipay.payment.v1.RefundFailed.verified_at:type_name -> google.protobuf.Timestamp
+	10, // 13: aipay.payment.v1.OrderReversed.trade:type_name -> aipay.common.v1.TradeSnapshot
+	11, // 14: aipay.payment.v1.OrderReversed.reversed_at:type_name -> google.protobuf.Timestamp
+	10, // 15: aipay.payment.v1.OrderDisputed.trade:type_name -> aipay.common.v1.TradeSnapshot
+	11, // 16: aipay.payment.v1.OrderDisputed.registered_at:type_name -> google.protobuf.Timestamp
+	0,  // 17: aipay.payment.v1.OrderCancellationVerificationRequested.basis:type_name -> aipay.payment.v1.OrderCancellationBasis
+	2,  // 18: aipay.payment.v1.OrderCancellationVerificationRequested.upstream_facts:type_name -> aipay.payment.v1.UpstreamOrderFacts
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_aipay_payment_v1_order_events_proto_init() }
@@ -975,7 +1138,7 @@ func file_aipay_payment_v1_order_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aipay_payment_v1_order_events_proto_rawDesc), len(file_aipay_payment_v1_order_events_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
