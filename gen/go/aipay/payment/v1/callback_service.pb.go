@@ -39,7 +39,12 @@ type HandleUpstreamCallbackRequest struct {
 	// Resolved using the trusted proxy chain, not an arbitrary forwarded header.
 	SourceIp string `protobuf:"bytes,6,opt,name=source_ip,json=sourceIp,proto3" json:"source_ip,omitempty"`
 	// Per-account address key, exactly 32 lowercase hexadecimal characters.
-	CallbackKey   string `protobuf:"bytes,7,opt,name=callback_key,json=callbackKey,proto3" json:"callback_key,omitempty"`
+	CallbackKey string `protobuf:"bytes,7,opt,name=callback_key,json=callbackKey,proto3" json:"callback_key,omitempty"`
+	// The raw path after "/callback/c/{callback_key}/", without that slash and not
+	// percent-decoded: 1 to 200 bytes of RFC 3986 path segments separated by "/".
+	// Only on the key route, for ABI v4 packages that route by address (A159 4.9):
+	// payment rejects it for any other package and requires it for those.
+	PathSuffix    *string `protobuf:"bytes,8,opt,name=path_suffix,json=pathSuffix,proto3,oneof" json:"path_suffix,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -119,6 +124,13 @@ func (x *HandleUpstreamCallbackRequest) GetSourceIp() string {
 func (x *HandleUpstreamCallbackRequest) GetCallbackKey() string {
 	if x != nil {
 		return x.CallbackKey
+	}
+	return ""
+}
+
+func (x *HandleUpstreamCallbackRequest) GetPathSuffix() string {
+	if x != nil && x.PathSuffix != nil {
+		return *x.PathSuffix
 	}
 	return ""
 }
@@ -242,13 +254,16 @@ func (x *GetCallbackPolicyRequest) GetCallbackKey() string {
 // Effective ingress restrictions from approved channel configuration and the
 // bound plugin manifest. No plugin credentials, ack payload or raw config.
 type GetCallbackPolicyResponse struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	SourceIpCidrs       []string               `protobuf:"bytes,1,rep,name=source_ip_cidrs,json=sourceIpCidrs,proto3" json:"source_ip_cidrs,omitempty"` // Empty denies all sources.
-	AllowedMethods      []string               `protobuf:"bytes,2,rep,name=allowed_methods,json=allowedMethods,proto3" json:"allowed_methods,omitempty"`
-	AllowedContentTypes []string               `protobuf:"bytes,3,rep,name=allowed_content_types,json=allowedContentTypes,proto3" json:"allowed_content_types,omitempty"`
-	AllowQuery          bool                   `protobuf:"varint,4,opt,name=allow_query,json=allowQuery,proto3" json:"allow_query,omitempty"`
-	MaxBodyBytes        uint32                 `protobuf:"varint,5,opt,name=max_body_bytes,json=maxBodyBytes,proto3" json:"max_body_bytes,omitempty"`  // Positive, at most 65536.
-	PolicyVersion       uint64                 `protobuf:"varint,6,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"` // Positive; changes on effective policy changes.
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SourceIpCidrs  []string               `protobuf:"bytes,1,rep,name=source_ip_cidrs,json=sourceIpCidrs,proto3" json:"source_ip_cidrs,omitempty"` // Empty denies all sources.
+	AllowedMethods []string               `protobuf:"bytes,2,rep,name=allowed_methods,json=allowedMethods,proto3" json:"allowed_methods,omitempty"`
+	// Exact media types (no parameters) a callback with a body may declare.
+	// Empty means the bound package declares no callback body (ABI v4 "none"):
+	// backend then accepts only an empty body and does not check Content-Type.
+	AllowedContentTypes []string `protobuf:"bytes,3,rep,name=allowed_content_types,json=allowedContentTypes,proto3" json:"allowed_content_types,omitempty"`
+	AllowQuery          bool     `protobuf:"varint,4,opt,name=allow_query,json=allowQuery,proto3" json:"allow_query,omitempty"`
+	MaxBodyBytes        uint32   `protobuf:"varint,5,opt,name=max_body_bytes,json=maxBodyBytes,proto3" json:"max_body_bytes,omitempty"`  // Positive, at most 65536.
+	PolicyVersion       uint64   `protobuf:"varint,6,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"` // Positive; changes on effective policy changes.
 	// Request headers backend forwards in addition to content-type.
 	// List at most 16 unique lowercase names in sorted order.
 	// An empty list selects the ABI v3 set (content-type and x-signature).
@@ -353,7 +368,7 @@ var File_aipay_payment_v1_callback_service_proto protoreflect.FileDescriptor
 
 const file_aipay_payment_v1_callback_service_proto_rawDesc = "" +
 	"\n" +
-	"'aipay/payment/v1/callback_service.proto\x12\x10aipay.payment.v1\x1a\x1baipay/authz/v1/policy.proto\x1a\x1baipay/common/v1/query.proto\x1a\x1baipay/payment/v1/http.proto\"\x8c\x02\n" +
+	"'aipay/payment/v1/callback_service.proto\x12\x10aipay.payment.v1\x1a\x1baipay/authz/v1/policy.proto\x1a\x1baipay/common/v1/query.proto\x1a\x1baipay/payment/v1/http.proto\"\xc2\x02\n" +
 	"\x1dHandleUpstreamCallbackRequest\x12!\n" +
 	"\fchannel_code\x18\x01 \x01(\tR\vchannelCode\x12\x1f\n" +
 	"\vhttp_method\x18\x02 \x01(\tR\n" +
@@ -362,7 +377,10 @@ const file_aipay_payment_v1_callback_service_proto_rawDesc = "" +
 	"\aheaders\x18\x04 \x03(\v2\x1c.aipay.payment.v1.HttpHeaderR\aheaders\x12\x12\n" +
 	"\x04body\x18\x05 \x01(\fR\x04body\x12\x1b\n" +
 	"\tsource_ip\x18\x06 \x01(\tR\bsourceIp\x12!\n" +
-	"\fcallback_key\x18\a \x01(\tR\vcallbackKey\"\x81\x01\n" +
+	"\fcallback_key\x18\a \x01(\tR\vcallbackKey\x12$\n" +
+	"\vpath_suffix\x18\b \x01(\tH\x00R\n" +
+	"pathSuffix\x88\x01\x01B\x0e\n" +
+	"\f_path_suffix\"\x81\x01\n" +
 	"\x1eHandleUpstreamCallbackResponse\x12(\n" +
 	"\x10http_status_code\x18\x01 \x01(\rR\x0ehttpStatusCode\x12!\n" +
 	"\fcontent_type\x18\x02 \x01(\tR\vcontentType\x12\x12\n" +
@@ -427,6 +445,7 @@ func file_aipay_payment_v1_callback_service_proto_init() {
 		return
 	}
 	file_aipay_payment_v1_http_proto_init()
+	file_aipay_payment_v1_callback_service_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

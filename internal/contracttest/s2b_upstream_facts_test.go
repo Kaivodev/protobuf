@@ -54,3 +54,14 @@ func TestS2bUpstreamOrderFacts(t *testing.T) {
 		t.Fatal("unexpected order facts shape")
 	}
 }
+
+// A159 S6b: backend passes the path after the callback key for packages that
+// route by address. Optional, so requests on other addresses encode no new bytes.
+func TestS6bCallbackPathSuffix(t *testing.T) {
+	desc := (&paymentv1.HandleUpstreamCallbackRequest{}).ProtoReflect().Descriptor()
+	field := desc.Fields().ByName("path_suffix")
+	if desc.Fields().Len() != 8 || field == nil || field.Number() != 8 || field.Kind() != protoreflect.StringKind ||
+		!field.HasOptionalKeyword() || field.IsList() {
+		t.Fatal("unexpected path_suffix")
+	}
+}

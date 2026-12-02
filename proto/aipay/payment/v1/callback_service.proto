@@ -24,6 +24,11 @@ message HandleUpstreamCallbackRequest {
   string source_ip = 6;
   // Per-account address key, exactly 32 lowercase hexadecimal characters.
   string callback_key = 7;
+  // The raw path after "/callback/c/{callback_key}/", without that slash and not
+  // percent-decoded: 1 to 200 bytes of RFC 3986 path segments separated by "/".
+  // Only on the key route, for ABI v4 packages that route by address (A159 4.9):
+  // payment rejects it for any other package and requires it for those.
+  optional string path_suffix = 8;
 }
 
 message HandleUpstreamCallbackResponse {
@@ -46,6 +51,9 @@ message GetCallbackPolicyRequest {
 message GetCallbackPolicyResponse {
   repeated string source_ip_cidrs = 1; // Empty denies all sources.
   repeated string allowed_methods = 2;
+  // Exact media types (no parameters) a callback with a body may declare.
+  // Empty means the bound package declares no callback body (ABI v4 "none"):
+  // backend then accepts only an empty body and does not check Content-Type.
   repeated string allowed_content_types = 3;
   bool allow_query = 4;
   uint32 max_body_bytes = 5; // Positive, at most 65536.
